@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  PositionTracker, addBreaks, cleanTrack, guesses, inCollection, languageOf, parseLrc, parseTtml, parseWordSync, pickBest, pickSession,
-  readCollection, shift, splitAdlibs, timeBetween,
+  PositionTracker, addBreaks, cleanTrack, guesses, inCollection, languageOf, parseLink, parseLrc, parseTtml, parseWordSync, pickBest, pickSession, readCollection, shift, splitAdlibs, timeBetween,
 } from './lib.js';
 
 test('parseLrc reads stamps, repeats, offset and skips tags', () => {
@@ -208,4 +207,22 @@ test('languageOf names the language only where it matters or is known', () => {
   assert.equal(of('晴朗'), 'zh');
   assert.equal(of('hello', 'en'), 'en');
   assert.equal(of('hello', 'nonsense value'), '');
+});
+
+test('parseLink reads the usual YouTube links and nothing else', () => {
+  const video = 'xpVfcZ0ZcFM';
+  for (const link of [
+    `https://www.youtube.com/watch?v=${video}&t=10s`, `https://youtu.be/${video}?si=abc`, `music.youtube.com/watch?v=${video}`,
+    `https://m.youtube.com/shorts/${video}`, `  https://youtube.com/embed/${video}  `, `https://music.youtube.com/watch?v=${video}&list=RDAMVM${video}`,
+  ]) assert.deepEqual(parseLink(link), { video }, link);
+  assert.deepEqual(parseLink('https://music.youtube.com/playlist?list=OLAK5uy_abc-1'), { list: 'OLAK5uy_abc-1' });
+  assert.deepEqual(parseLink(`https://www.youtube.com/watch?v=${video}&list=PLabc123`), { video, list: 'PLabc123' });
+  for (const text of ['', 'hello', 'https://open.spotify.com/track/1', `https://notyoutube.com/watch?v=${video}`, 'https://youtube.com/', 'javascript:alert(1)']) assert.equal(parseLink(text), null, text);
+});
+
+test('cleanTrack reads the artist from a VEVO channel', () => {
+  const clean = (title, artist) => { const t = cleanTrack({ title, artist, album: '', durationMs: 1 }); return [t.artist, t.title]; };
+  assert.deepEqual(clean("Drake - God's Plan (Official Music Video)", 'DrakeVEVO'), ['Drake', "God's Plan"]);
+  assert.deepEqual(clean('Kendrick Lamar - HUMBLE.', 'KendrickLamarVEVO'), ['Kendrick Lamar', 'HUMBLE.']);
+  assert.deepEqual(clean('Hello', 'AdeleVEVO'), ['Adele', 'Hello']);
 });

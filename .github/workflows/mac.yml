@@ -1,0 +1,22 @@
+name: Mac app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['apps/mac/**', '.github/workflows/mac.yml']
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash apps/mac/build.sh
+      - run: bash apps/mac/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac
+          path: |
+            dist/download/Lyrics.dmg
+            apps/mac/build/check/*.png
+            apps/mac/build/check/*.log
+          retention-days: 5

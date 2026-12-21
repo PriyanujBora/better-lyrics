@@ -323,6 +323,13 @@ export function cleanTrack({ title, artist, album, durationMs }) {
     .replace(/\s*[([](feat|ft|featuring)\b[^)\]]*[)\]]/gi, '')
     .trim();
 
+  // Labels' YouTube channels run the name together: "KendrickLamarVEVO". The title often spells it out.
+  if (/\wVEVO$/.test(a)) {
+    a = a.slice(0, -4);
+    const [first] = t.split(/\s+[-–—]\s+/);
+    if (first !== t && norm(first).replaceAll(' ', '') === norm(a).replaceAll(' ', '')) a = first;
+  }
+
   // Ordinary YouTube uploads are often titled "Artist - Song".
   const prefix = `${a.toLowerCase()} - `;
   if (a && t.toLowerCase().startsWith(prefix)) t = t.slice(prefix.length).trim();
@@ -440,3 +447,24 @@ export class PositionTracker {
 }
 
 const at = (anchor, now) => anchor.positionMs + (now - anchor.atMs) * anchor.rate;
+
+/** A YouTube or YouTube Music link -> { video, list }, or null if it isn't one. */
+export function parseLink(text) {
+  let url;
+  try {
+    url = new URL(/^https?:\/\//i.test(text.trim()) ? text.trim() : `https://${text.trim()}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^(www|m|music)\./, '');
+  if (!['youtube.com', 'youtu.be', 'youtube-nocookie.com'].includes(host)) return null;
+  const path = url.pathname.split('/').filter(Boolean);
+  const video = host === 'youtu.be' ? path[0] : /^(shorts|embed|live|v)$/.test(path[0]) ? path[1] : url.searchParams.get('v');
+  const list = url.searchParams.get('list');
+  const link = {
+    ...(/^[\w-]{11}$/.test(video ?? '') && { video }),
+    // "Radio" mixes (RD…) and private lists (WL, LM, LL) don't work outside YouTube.
+    ...(/^(PL|OL|UU|FL)[\w-]+$/.test(list ?? '') && { list }),
+  };
+  return link.video || link.list ? link : null;
+}

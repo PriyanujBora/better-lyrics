@@ -1,0 +1,4 @@
+dist/
+.webview2/
+node_modules/
+apps/mac/build/

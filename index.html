@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lyrics</title>
+<meta name="description" content="Synced, word-by-word lyrics for the music you're playing.">
+<link rel="icon" href="icon.svg">
 <style>
   /* How bright words are before they're sung. Declared like this so it can fade. */
   @property --dim { syntax: '<number>'; inherits: true; initial-value: .4; }
@@ -13,7 +15,7 @@
   :root { color-scheme: dark; --glide: cubic-bezier(.25, .1, .2, 1); }
   * { box-sizing: border-box; }
   html { background: #17191f; }
-  body { margin: 0; height: 100vh; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); color: #fff; font: 15px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); color: #fff; font: 15px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
   /* The title and the lyrics share the large-size cut of the typeface; small labels use the text cut. */
   h1, main { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
   button { font: inherit; color: inherit; background: none; border: 0; padding: 6px; border-radius: 8px; cursor: pointer; display: inline-grid; place-items: center; }
@@ -40,7 +42,7 @@
   @keyframes driftB { from { transform: rotate(200deg) scale(1.2); } to { transform: translate(-32%, -26%) rotate(80deg); } }
 
   /* ---- song ---- */
-  header { display: flex; align-items: center; gap: 14px; padding: 18px max(24px, calc(50vw - 380px)) 10px; min-width: 0; }
+  header { display: flex; align-items: center; gap: 14px; padding: 18px max(24px, calc(50% - 380px)) 10px; min-width: 0; }
   #cover { flex: none; width: 56px; height: 56px; border-radius: 8px; background: rgb(255 255 255 / .12) center / cover; box-shadow: 0 4px 16px rgb(0 0 0 / .3); transition: transform .6s var(--glide); }
   .paused #cover { transform: scale(.92); }
   #names { min-width: 0; }
@@ -118,7 +120,7 @@
   .now .note .lit { opacity: 1; }
 
   /* ---- player ---- */
-  footer { position: relative; padding: 8px max(24px, calc(50vw - 380px)) 16px; }
+  footer { position: relative; padding: 8px max(24px, calc(50% - 380px)) 16px; }
   #panel { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px 12px; font-size: 13px; }
   #time, #offset { font-variant-numeric: tabular-nums; opacity: .8; white-space: nowrap; }
   #buttons { display: flex; align-items: center; gap: 10px; }
@@ -150,6 +152,8 @@
   }
   #seek::-webkit-slider-runnable-track { height: 18px; }
   #seek::-webkit-slider-thumb { appearance: none; width: 12px; height: 18px; opacity: 0; }
+  #seek::-moz-range-track { height: 18px; background: none; }
+  #seek::-moz-range-thumb { width: 12px; height: 18px; border: 0; opacity: 0; }
   #seek:hover, #seek:active, #seek:focus-visible { --h: 6px; --r: 6px; }
   #seek:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
   #bar { display: none; position: absolute; inset: auto 0 0; height: 4px; background: rgb(255 255 255 / .18); }
@@ -174,7 +178,56 @@
   .mini:hover footer::before, .mini footer:has(:focus-visible)::before { opacity: 1; }
   .mini #bar { display: block; height: 3px; transition: opacity .3s var(--glide); }
   .mini:hover #bar, .mini footer:has(:focus-visible) #bar { opacity: 0; }
-  .mini #pop { display: none; }
+  .mini:not(.native) #pop { display: none; }
+  .mini.native #panel { column-gap: 6px; }
+  .mini.native #buttons { gap: 0; }
+
+  /* ---- the website: the music plays in YouTube's player, next to the lyrics ---- */
+  #web, #web [hidden] { display: none; }
+  .web #web { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .web:not(.on) :is(header, main, footer, #frame) { display: none; }
+  .web:not(.on) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  .web:not(.on) #web { overflow-y: auto; width: 100%; max-width: 608px; margin: auto; max-height: 100%; padding: 32px 24px; }
+  #web h2 { margin: 0; font: 700 clamp(30px, 8vw, 44px)/1.12 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; text-wrap: balance; }
+  #pitch { padding-bottom: 10px; }
+  #web p { margin: 0; text-wrap: pretty; }
+  #web .quiet { opacity: .72; }
+  #open { display: flex; gap: 8px; }
+  #link { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: #fff; background: rgb(255 255 255 / .12); border: 0; border-radius: 12px; padding: 12px 16px; }
+  #link::placeholder { color: rgb(255 255 255 / .6); }
+  #link:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  #open button { background: #fff; color: #14161d; font-weight: 600; padding: 0 22px; border-radius: 12px; }
+  #open button:hover { background: rgb(255 255 255 / .88); }
+  #problem:empty { display: none; }
+  #apps { display: grid; gap: 10px; margin-top: 26px; }
+  #apps div { display: flex; flex-wrap: wrap; gap: 8px; }
+  #apps a { color: #fff; text-decoration: none; font-weight: 600; background: rgb(255 255 255 / .12); border-radius: 12px; padding: 10px 16px; }
+  #apps a:hover { background: rgb(255 255 255 / .2); }
+  #apps a:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+  summary { cursor: pointer; width: fit-content; opacity: .72; border-radius: 4px; }
+  summary:hover { opacity: 1; }
+  details p { padding-top: 8px; }
+  #frame { position: relative; aspect-ratio: 16 / 9; min-height: 200px; border-radius: 12px; overflow: hidden; background: #000; }
+  #frame > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .web.on { grid-template: "side head" auto "side main" minmax(0, 1fr) "side foot" auto / clamp(320px, 32vw, 480px) minmax(0, 1fr); }
+  .web.on #web { grid-area: side; padding: 18px 0 18px 24px; }
+  .web.on header { grid-area: head; }
+  .web.on main { grid-area: main; }
+  .web.on footer { grid-area: foot; }
+  .web.on #away { grid-area: head / main / foot; position: static; }
+  .web.on #pitch { display: none; }
+  .web.on #apps { margin-top: auto; }
+  .web:not(.list) :is(#previous, #next) { visibility: hidden; }
+  @media (max-width: 859px) {
+    .web.on { grid-template: "side" auto "head" auto "main" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); }
+    .web.on #web { padding: 0 0 6px; gap: 8px; }
+    .web.on #frame { width: 100%; max-width: calc(34vh * 16 / 9); min-width: 200px; margin: 0 auto; border-radius: 0; }
+    .web.on :is(#open, #problem) { margin: 0 16px; }
+    .web.on #link { padding-block: 8px; }
+    .web.on #apps { display: none; }
+    .web.on #away { grid-area: head / side / foot; }
+    .web.on header { padding-block: 6px; }
+  }
 
   /* ---- little room ---- */
   /* Narrow: the play buttons get a row of their own. */
@@ -207,10 +260,31 @@
 </head>
 <body>
 <div id="bg"></div>
+<section id="web" aria-label="Choose a song">
+  <div id="frame"><div id="video"></div></div>
+  <h2 id="pitch">Lyrics that move with the song</h2>
+  <form id="open">
+    <input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link">
+    <button>Play</button>
+  </form>
+  <p id="problem" role="alert"></p>
+  <div id="apps">
+    <p class="quiet">The app follows whatever is already playing: Spotify, Apple Music, or any browser tab.</p>
+    <div>
+      <a href="download/Lyrics.exe" download>Download for Windows</a>
+      <a href="download/Lyrics.dmg" download>Download for Mac</a>
+    </div>
+    <details>
+      <summary>Opening it the first time</summary>
+      <p class="quiet"><b>Windows</b> says it doesn’t know the app. Choose More info, then Run anyway.</p>
+      <p class="quiet"><b>Mac</b> blocks it once. Open System Settings, go to Privacy &amp; Security, and choose Open Anyway.</p>
+    </details>
+  </div>
+</section>
 <header>
   <div id="cover"></div>
   <div id="names">
-    <h1 id="title">Connecting…</h1>
+    <h1 id="title">Loading…</h1>
     <p id="artist"></p>
   </div>
 </header>
@@ -233,7 +307,11 @@
   </div>
   <div id="bar"><div id="fill"></div></div>
 </footer>
-<script>
+<script type="module">
+  import { createEngine } from './engine.js';
+  import { parseLink } from './lib.js';
+  import { createYouTube } from './youtube.js';
+
   // Looked up once, because these elements move into the floating window and back.
   const byId = Object.fromEntries([...document.querySelectorAll('[id]')].map((el) => [el.id, el]));
   const $ = (id) => byId[id];
@@ -242,8 +320,13 @@
   const seek = $('seek');
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
+  // Where we're running: inside one of the apps, on this PC with `npm start`, or as a website.
+  const app = window.chrome?.webview ?? window.webkit?.messageHandlers?.host;
+  const onWeb = !app && (!['localhost', '127.0.0.1'].includes(location.hostname) || new URLSearchParams(location.search).has('web'));
+  let tell = () => {}; // Sends a button press to the player.
+
   let state = { status: 'starting' };
-  let told = state;    // The same, exactly as the server last said it.
+  let told = state;    // The same, exactly as the player last said it.
   let lyrics = { kind: 'loading' };
   let lines = [];      // See buildLine().
   let active = null;   // Index of the newest line being sung; null means "place it again without animating".
@@ -384,6 +467,7 @@
 
   /** A real spring that settles without wobbling, written out as a CSS easing. */
   const SPRING = (() => {
+    if (!CSS.supports('transition-timing-function', 'linear(0, 1)')) return 'cubic-bezier(.22, 1, .36, 1)'; // Older Safari.
     const damping = 0.92, speed = 8.2, wave = speed * Math.sqrt(1 - damping ** 2);
     const at = (t) => 1 - Math.exp(-damping * speed * t) * (Math.cos(wave * t) + (damping * speed / wave) * Math.sin(wave * t));
     return `linear(${Array.from({ length: 41 }, (_, i) => (i === 40 ? 1 : at(i / 40).toFixed(4))).join(', ')})`;
@@ -611,7 +695,8 @@
   function paint(image) {
     const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
     const g = canvas.getContext('2d', { willReadFrequently: true });
-    if (image) {
+    if (image && !('filter' in g)) softly(g, image);
+    else if (image) {
       g.filter = 'blur(7px) saturate(1.7)';
       g.drawImage(image, -12, -12, 88, 88);
     } else {
@@ -637,6 +722,23 @@
     setTimeout(() => old.forEach((el) => el.remove()), 1500);
   }
 
+  /** The same blur for Safari, which has no canvas filters: shrink it to a few pixels and stretch those. */
+  function softly(g, image) {
+    const small = Object.assign(document.createElement('canvas'), { width: 6, height: 6 });
+    const s = small.getContext('2d');
+    s.imageSmoothingQuality = g.imageSmoothingQuality = 'high';
+    s.drawImage(image, 0, 0, 6, 6);
+    g.drawImage(small, -8, -8, 80, 80);
+    for (let i = 0; i < 3; i++) g.drawImage(g.canvas, 0, 0, 64, 64, -3 + i, -3 + i, 70 - i * 2, 70 - i * 2);
+    const pixels = g.getImageData(0, 0, 64, 64);
+    const { data } = pixels;
+    for (let i = 0; i < data.length; i += 4) {
+      const grey = 0.213 * data[i] + 0.715 * data[i + 1] + 0.072 * data[i + 2];
+      for (let c = i; c < i + 3; c++) data[c] = grey + (data[c] - grey) * 1.7;
+    }
+    g.putImageData(pixels, 0, 0);
+  }
+
   /** The hue that stands out most, and how colourful the cover is from 0 to 1. */
   function mainColour(data) {
     const bins = Array.from({ length: 24 }, () => ({ weight: 0, x: 0, y: 0 }));
@@ -659,6 +761,7 @@
     return [hue, Math.min(1, total / (data.length / 4) * 8)];
   }
 
+  /** `id` is the picture's address. */
   function showCover(id) {
     if (id === shownCover) return;
     shownCover = id;
@@ -667,14 +770,15 @@
       return paint(null);
     }
     const image = new Image();
+    image.crossOrigin = 'anonymous'; // Lets us read its colours.
     image.onload = () => {
       if (id !== shownCover) return;
-      $('cover').style.backgroundImage = `url(${image.src})`;
+      $('cover').style.backgroundImage = `url("${image.src}")`;
       if (!calm.matches) $('cover').animate([{ opacity: 0, scale: '.94' }, { opacity: 1, scale: '1' }], { duration: 700, easing: SPRING });
       paint(image);
     };
     image.onerror = () => { if (id === shownCover) shownCover = undefined; }; // Try again with the next update.
-    image.src = `${location.origin}/cover/${id}`;
+    image.src = id;
   }
 
   // ---------- player ----------
@@ -687,12 +791,12 @@
   function showState() {
     const ok = state.status === 'ok';
     const playing = ok && state.playing;
-    write($('title'), ok ? state.title : state.status === 'reader-down' ? 'Reconnecting to Windows…' : 'Nothing is playing');
+    write($('title'), ok ? state.title : state.status === 'reader-down' ? 'Reconnecting…' : onWeb ? 'Loading…' : 'Nothing is playing');
     write($('artist'), ok ? state.artist : '');
     $('toggle').classList.toggle('playing', playing);
     $('toggle').setAttribute('aria-label', playing ? 'Pause' : 'Play');
     box.ownerDocument.body.classList.toggle('paused', ok && !playing);
-    if (!ok) message('Play a song and the lyrics will show up here.');
+    if (!ok && !onWeb) message('Play a song and the lyrics will show up here.');
 
     // A new song's cover arrives a moment late; keep the old colours until then.
     const current = ok ? `${state.title}\n${state.artist}` : '';
@@ -718,7 +822,7 @@
   $('earlier').onclick = () => nudge(100);
   $('later').onclick = () => nudge(-100);
   for (const command of ['previous', 'toggle', 'next']) {
-    $(command).onclick = () => fetch(`/control/${command}`, { method: 'POST' }).catch(() => {});
+    $(command).onclick = () => press(command);
   }
 
   /** Jump the real player. We move right away and let it catch up. */
@@ -731,7 +835,7 @@
     const away = browsing;
     const line = active;
     browsing = false;
-    fetch(`/control/seek/${target}`, { method: 'POST' }).catch(() => {});
+    press('seek', target);
     tick();
     if (away && active === line && lines.length) comeBack();
     // If the player never reports the jump, go back to what it did report.
@@ -863,35 +967,82 @@
     replace();
   }
 
-  if ('documentPictureInPicture' in window) $('pop').onclick = popOut;
+  /** The apps are windows already, so they just shrink and stay on top. */
+  function floatApp() {
+    const on = document.body.classList.toggle('mini');
+    $('pop').title = on ? 'Back to normal size' : 'Float on top';
+    $('pop').setAttribute('aria-label', $('pop').title);
+    tell({ command: 'float', on });
+  }
+
+  if (app) $('pop').onclick = floatApp;
+  else if ('documentPictureInPicture' in window) $('pop').onclick = popOut;
   else $('pop').remove();
   whenResized(window);
 
   // ---------- live updates ----------
 
-  const events = new EventSource('/events');
-  let lyricsSent = '';
-  events.addEventListener('state', (e) => {
-    const was = state.status;
-    state = told = JSON.parse(e.data);
-    showState();
-    holdJump();
-    if (state.status === 'ok' && was !== 'ok' && !lines.length) showLyrics();
-    tick();
+  const engine = createEngine({
+    onState(next) {
+      const was = state.status;
+      state = told = next;
+      showState();
+      holdJump();
+      if (state.status === 'ok' && was !== 'ok' && !lines.length) showLyrics();
+      tick();
+    },
+    onLyrics(next) {
+      lyrics = next;
+      showLyrics();
+    },
   });
-  events.addEventListener('lyrics', (e) => {
-    const next = JSON.parse(e.data);
-    // After reconnecting we're sent what's already on screen.
-    if (lines.length && next.key === lyrics.key && (next.kind === 'loading' || e.data === lyricsSent)) return;
-    lyricsSent = e.data;
-    lyrics = next;
-    showLyrics();
-  });
-  events.onerror = () => {
-    state = { status: 'starting' };
-    write($('title'), 'Reconnecting…');
-    write($('artist'), '');
-  };
+
+  function press(command, ms) {
+    const order = engine.order(command, ms);
+    if (order) tell(order);
+  }
+
+  function startWeb() {
+    const problem = (text) => write($('problem'), text);
+    const youtube = createYouTube($('video'), { read: engine.read, problem });
+    tell = youtube.control;
+    document.body.classList.add('web');
+    const open = (link) => {
+      document.body.classList.add('on');
+      document.body.classList.toggle('list', Boolean(link.list));
+      history.replaceState(null, '', `?${new URLSearchParams({ ...(link.video && { v: link.video }), ...(link.list && { list: link.list }) })}`);
+      youtube.play(link).catch((error) => problem(error.message));
+      replace();
+    };
+    $('open').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const link = parseLink($('link').value);
+      if (!link) return problem('Paste a link to a YouTube or YouTube Music song or playlist.');
+      $('link').value = '';
+      $('link').blur();
+      open(link);
+    });
+    // A pasted link says it all, so there's no need to press Play as well.
+    $('link').addEventListener('paste', () => setTimeout(() => { if (parseLink($('link').value)) $('open').requestSubmit(); }));
+    const given = parseLink(`https://youtube.com/watch${location.search}`);
+    if (given) open(given);
+  }
+
+  function startLocal() {
+    tell = (order) => fetch('/control', { method: 'POST', body: JSON.stringify(order) }).catch(() => {});
+    const events = new EventSource('/events');
+    events.onmessage = (e) => engine.read(JSON.parse(e.data));
+    events.onerror = () => engine.read({ down: true });
+  }
+
+  if (app) {
+    document.body.classList.add('native');
+    tell = (order) => app.postMessage(order);
+    window.hear = engine.read; // The Mac app calls this; Windows sends messages.
+    window.chrome?.webview?.addEventListener('message', (e) => engine.read(e.data));
+    tell({ command: 'ready' });
+  } else if (onWeb) startWeb();
+  else startLocal();
 
   // Animation frames make the word sweep smooth; the timer takes over when a window is covered.
   const catchUp = () => { if (performance.now() - tickedAt > 40) tick(); };
