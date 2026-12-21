@@ -277,7 +277,7 @@
     <details>
       <summary>Opening it the first time</summary>
       <p class="quiet"><b>Windows</b> says it doesn’t know the app. Choose More info, then Run anyway.</p>
-      <p class="quiet"><b>Mac</b> blocks it once. Open System Settings, go to Privacy &amp; Security, and choose Open Anyway.</p>
+      <p class="quiet"><b>Mac</b> says it wasn’t opened. Choose Done, then go to System Settings, Privacy &amp; Security, and choose Open Anyway.</p>
     </details>
   </div>
 </section>
@@ -656,7 +656,7 @@
     const at = Math.round(done * 3000) / 3000;
     if (at === slid) return;
     slid = at;
-    seek.value = at;
+    if (!dragging) seek.value = at; // Safari forgets a drag if the value is set during it.
     seek.style.setProperty('--at', at);
     $('fill').style.transform = `scaleX(${at})`;
   }

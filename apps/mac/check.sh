@@ -43,6 +43,7 @@ screencapture -x "$out/1-playing.png"
 "$out/click" 200 435; sleep 3          # A line of the lyrics.
 screencapture -x "$out/1b-jumped.png"
 "$out/click" 600 -78; sleep 2          # The progress line.
+echo "--- progress line clicked" >> "$out/player.log"
 "$out/click" 450 -40; sleep 2          # Pause.
 screencapture -x "$out/2-paused.png"
 "$out/click" 450 -40; sleep 1          # Play.
