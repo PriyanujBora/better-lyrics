@@ -30,21 +30,29 @@ export function createYouTube(frame, { read, problem }) {
   let player = null;
   let ready = null;
   let last = null; // The last position it gave, and when that changed.
+  let timer = null;
+  let held = false; // Someone pressed pause while it was still loading.
 
   /** `link` is { video, list } from parseLink(). */
   async function play(link) {
     problem('');
     const YT = await loadApi();
+    if (player && link.list && link.video) { // Only a new player can start a playlist at a given song.
+      player.destroy();
+      player = null;
+    }
     if (!player) {
+      const spot = document.createElement('div'); // YouTube puts its player in place of this.
+      frame.replaceChildren(spot);
       const playerVars = { autoplay: 1, playsinline: 1, rel: 0, origin: location.origin };
       if (link.list) Object.assign(playerVars, { listType: 'playlist', list: link.list });
       ready = new Promise((resolve) => {
-        player = new YT.Player(frame, {
-          width: '100%', height: '100%', videoId: link.video, playerVars,
+        player = new YT.Player(spot, {
+          width: '100%', height: '100%', playerVars, ...(link.video && { videoId: link.video }),
           events: { onReady: resolve, onError: ({ data }) => problem(PROBLEMS[data] ?? "YouTube couldn't play this video.") },
         });
       });
-      setInterval(report, 50); // Its position only updates now and then; notice quickly when it does.
+      timer ??= setInterval(report, 50); // Its position only updates now and then; notice quickly when it does.
       return;
     }
     await ready;
@@ -53,14 +61,18 @@ export function createYouTube(frame, { read, problem }) {
     else player.loadVideoById(link.video);
   }
 
+  /** Loading counts as playing, unless it's been told to pause. */
+  const isPlaying = (status) => status === 1 || (status === 3 && !held);
+
   let sent = '';
   function report() {
-    const about = player.getVideoData?.();
+    const about = player?.getVideoData?.();
     if (!about?.title) return;
     const status = player.getPlayerState();
+    if (status === 1) held = false;
     const at = player.getCurrentTime() ?? 0;
-    const playing = status === 1 || status === 3;
-    const id = [about.video_id, at, status].join();
+    const playing = isPlaying(status);
+    const id = [about.video_id, about.author, at, status, playing].join();
     if (id === sent) return;
     sent = id;
     if (last?.at !== at || last.video !== about.video_id) last = { at, video: about.video_id, when: Date.now() };
@@ -76,7 +88,11 @@ export function createYouTube(frame, { read, problem }) {
 
   function control({ command, ms }) {
     if (!player?.getPlayerState) return;
-    if (command === 'toggle') [1, 3].includes(player.getPlayerState()) ? player.pauseVideo() : player.playVideo();
+    if (command === 'toggle') {
+      held = isPlaying(player.getPlayerState());
+      if (held) player.pauseVideo();
+      else player.playVideo();
+    }
     if (command === 'seek') player.seekTo(ms / 1000, true);
     if (command === 'next') player.nextVideo();
     if (command === 'previous') player.getCurrentTime() > 5 || !(player.getPlaylistIndex() > 0) ? player.seekTo(0, true) : player.previousVideo();

@@ -261,7 +261,7 @@
 <body>
 <div id="bg"></div>
 <section id="web" aria-label="Choose a song">
-  <div id="frame"><div id="video"></div></div>
+  <div id="frame"></div>
   <h2 id="pitch">Lyrics that move with the song</h2>
   <form id="open">
     <input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link">
@@ -1004,7 +1004,7 @@
 
   function startWeb() {
     const problem = (text) => write($('problem'), text);
-    const youtube = createYouTube($('video'), { read: engine.read, problem });
+    const youtube = createYouTube($('frame'), { read: engine.read, problem });
     tell = youtube.control;
     document.body.classList.add('web');
     const open = (link) => {

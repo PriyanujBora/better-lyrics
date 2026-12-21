@@ -1,0 +1,15 @@
+// Puts the website in dist, next to the downloads.
+import { copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
+
+await mkdir('dist', { recursive: true });
+for (const name of ['index.html', 'engine.js', 'lib.js', 'youtube.js', 'icon.svg']) await copyFile(name, `dist/${name}`);
+await writeFile('dist/_headers', `/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+`);
+for (const name of ['Lyrics.exe', 'Lyrics.dmg']) {
+  const found = await stat(`dist/download/${name}`).catch(() => null);
+  console.log(found ? `${name}: ${(found.size / 1e6).toFixed(1)} MB` : `${name} is missing: build it first`);
+  if (!found) process.exitCode = 1;
+}

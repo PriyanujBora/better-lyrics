@@ -40,7 +40,9 @@ echo "adapter: $(/usr/bin/perl "$app/Contents/Resources/mediaremote-adapter.pl" 
 "$app/Contents/MacOS/Lyrics" > "$out/app.log" 2>&1 &
 sleep 12
 screencapture -x "$out/1-playing.png"
-"$out/click" 300 400; sleep 2          # A line of the lyrics.
+"$out/click" 200 435; sleep 3          # A line of the lyrics.
+screencapture -x "$out/1b-jumped.png"
+"$out/click" 600 -78; sleep 2          # The progress line.
 "$out/click" 450 -40; sleep 2          # Pause.
 screencapture -x "$out/2-paused.png"
 "$out/click" 450 -40; sleep 1          # Play.
@@ -53,9 +55,12 @@ ps axo rss,%cpu,command | grep -E "[L]yrics.app|[m]ediaremote-adapter" | cut -c1
 osascript -e 'tell application "Lyrics" to quit' 2>/dev/null || pkill -x Lyrics
 sleep 2
 echo "--- left running after quitting: $(pgrep -f mediaremote-adapter | wc -l)"
-kill $player
 echo "--- marked as downloaded"
-xattr -w com.apple.quarantine "0081;00000000;Safari;" "$app/Contents/Frameworks/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter"
 spctl --status
-/usr/bin/perl "$app/Contents/Resources/mediaremote-adapter.pl" "$app/Contents/Frameworks/MediaRemoteAdapter.framework" get 2>&1 | head -3
+xattr -rw com.apple.quarantine "0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)" "$app"
+/usr/bin/perl "$app/Contents/Resources/mediaremote-adapter.pl" "$app/Contents/Frameworks/MediaRemoteAdapter.framework" get --no-artwork 2>&1 | cut -c1-200
+kill $player
+open "$app" & # What someone sees the first time.
+sleep 6
+screencapture -x "$out/4-first-time.png"
 true
