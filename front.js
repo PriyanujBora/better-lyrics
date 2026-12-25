@@ -120,7 +120,7 @@ export function startFront({ pitch, field, ground, calm }) {
       for (const part of words()) sing(part, ms);
       const o = long();
       look(SLICES ** (o.extra ? o.hold * size / 100 / o.extra : 1));
-      if (ms > o.endMs) {
+      if (ms > o.endMs && !body.classList.contains('sung')) { // Once: finding its place makes the page lay itself out.
         place();
         body.classList.add('sung');
       }

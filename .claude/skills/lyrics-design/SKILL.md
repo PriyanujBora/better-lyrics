@@ -43,6 +43,9 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 - Glass can't see through a parent that is clipped, masked or see-through. Clip the pane itself.
 - **Never set `style.cssText` on glass.** Its filter is an inline style and would be wiped.
 - Only Chromium can bend: check that the plain version looks right too.
+- Hindi and other scripts have marks above the line. Anything that clips or masks a line of text needs room for them, song titles too.
+- Safari can leave out the slider's `change` after a touch, so letting go counts too.
+- On a phone on its side the video goes next to the lyrics. Above them, it left room for one line.
 - Tight letter spacing cuts off last letters when text is painted with a background. `.w` has padding for that.
 - Rows are fixed before anyone sings (`lay()`), or a growing word pushes the next one to a new row. The page works them out itself: Safari's own balancing goes by how long words were before they grew.
 - A canvas that moves to the floating window isn't shown until it's drawn on again (`ground.moved()`).
