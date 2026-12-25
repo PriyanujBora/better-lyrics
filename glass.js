@@ -1,11 +1,62 @@
-// Liquid glass. A pane is flat in the middle and rounds off at its rim, and the rim bends what's behind it
-// the way real glass does (Snell's law, at 1.5 like window glass).
+// Liquid glass. Every pane is a round o, or an o that's held: its two ends are always the same, and only what's between
+// them gets longer. So the lens and the light on it are worked out once, for one o. They fit every pane at any length,
+// even while it's being pulled.
 
-/** How far light is thrown sideways, `x` going from 0 at the edge to 1 where the pane is flat. */
-function bend(x) {
-  const i = 1 - Math.min(1, Math.max(0.012, x));
-  const steep = Math.atan(i ** 3 / (1 - i ** 4) ** 0.75);
-  return Math.sin(steep - Math.asin(Math.sin(steep) / 1.5));
+const HIGH = 128; // The o is drawn this many points high.
+const R = HIGH / 2;
+const EDGE = 1.3; // At its rim, glass throws light this far towards its middle, in radii...
+const RIM = 12; // ...and it falls off this steeply, so the middle is flat and clear. A rounder lens makes blobs of letters.
+const GAIN = 1.25; // Glass gathers light.
+const SPLIT = 0.06; // It bends blue a little more than red, which gives its edge a thin rainbow.
+
+/** A picture whose points are worked out one by one. */
+function draw(width, height, point) {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const g = canvas.getContext('2d', { willReadFrequently: true }); // Off the graphics card, or getting it back takes longer than drawing it.
+  const picture = g.createImageData(width, height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) picture.data.set(point(x + 0.5, y + 0.5), (y * width + x) * 4);
+  g.putImageData(picture, 0, 0);
+  return canvas.toDataURL();
+}
+
+/**
+ * Where the light at every point of an o comes from: red for sideways, green for up and down, half for straight through.
+ * In three pieces: its first end, a slice from its middle to pull long, and its last end.
+ */
+function drawLens() {
+  const point = (x, y) => {
+    const r = Math.max(1e-6, Math.hypot(x, y));
+    const thrown = Math.min(1, r) ** RIM / r * -127;
+    return [128 + x * thrown, 128 + y * thrown, 128, 255];
+  };
+  const piece = (long, along) => draw(long, HIGH, (x, y) => point(along(x), y / R - 1));
+  return [piece(R, (n) => n / R - 1), piece(2, () => 0), piece(R, (n) => n / R)];
+}
+
+const LAMP = [-0.5, -0.87]; // Up, and a little to the left.
+const FADE = 0.7; // Along a held o, light gets this much weaker on its way from the end it falls on.
+
+/**
+ * The light on an o: a thin bright line where its rim faces the lamp, and a wider glow where the light comes out again
+ * on the other side. `middle` is how much of the picture there is to pull wide.
+ */
+function drawLight(middle = R) {
+  const near = (d, wide) => Math.exp(-d / wide);
+  return draw(HIGH + middle, HIGH + 2, (px, py) => {
+    const x = px < R ? px / R - 1 : px > R + middle ? (px - middle) / R - 1 : 0;
+    const y = py < R ? py / R - 1 : py > R + 2 ? (py - 2) / R - 1 : 0;
+    const r = Math.max(1e-6, Math.hypot(x, y));
+    const inside = Math.min(1, Math.max(0, (1 - r) * R + 0.5));
+    if (!inside) return [255, 255, 255, 0];
+    const deep = Math.max(0, 1 - r);
+    const facing = (x * LAMP[0] + y * LAMP[1]) / r;
+    const along = middle > 2 ? Math.min(1, Math.max(0, (px - R) / middle)) * FADE : 0;
+    const lit = Math.max(0, facing) ** 2.6 * (1 - along);
+    const out = Math.max(0, -facing) ** 3 * (middle > 2 ? 1 - FADE + along : 1);
+    const off = Math.max(0, Math.abs(deep - 0.023) - 0.01) / 0.025;
+    const rim = Math.exp(-2.2 * off * off) * (0.13 + 0.95 * lit + 0.6 * out);
+    return [255, 255, 255, 255 * inside * Math.min(1, rim + near(deep, 0.13) * 0.22 * lit + near(deep, 0.3) * 0.16 * out)];
+  });
 }
 
 /**
@@ -13,87 +64,55 @@ function bend(x) {
  * Windows app can do it. Other browsers claim they can and then show nothing, so they are asked by name;
  * they keep the frosted look from the style sheet.
  */
-const canBend = () => navigator.userAgentData?.brands.some(({ brand }) => brand === 'Chromium');
+const canBend = navigator.userAgentData?.brands.some(({ brand }) => brand === 'Chromium');
+const small = matchMedia('(pointer: coarse)'); // A phone does this for every frame, and bending once is a third of the work.
 
 const SVG = 'http://www.w3.org/2000/svg';
-const node = (tag, set) => {
+const node = (tag, set, children = []) => {
   const made = document.createElementNS(SVG, tag);
   for (const [name, value] of Object.entries(set)) made.setAttribute(name, value);
+  made.append(...children);
   return made;
 };
+/** Colours with only some of red, green and blue left. */
+const only = (keep) => `${keep.map((on, i) => `${[0, 1, 2].map((j) => (i === j ? on * GAIN : 0)).join(' ')} 0 0`).join(' ')} 0 0 0 1 0`;
 
-/**
- * A picture that says, for every point of the pane, where its light comes from: red for sideways, green for
- * up and down, half meaning "straight through". All four corners are alike, so only one is worked out.
- */
-function drawMap(width, height, radius, rim, depth, most) {
-  const canvas = Object.assign(document.createElement('canvas'), { width, height });
-  const g = canvas.getContext('2d');
-  const map = g.createImageData(width, height);
-  const halfW = width / 2, halfH = height / 2;
-  const round = Math.min(Math.max(radius, rim * 1.2), halfW, halfH); // Rounder than the pane, so corners don't crease.
-  const edge = (x, y, r) => {
-    const qx = x - halfW + r, qy = y - halfH + r;
-    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
-  };
-  for (let row = 0; row < Math.ceil(halfH); row++) {
-    for (let col = 0; col < Math.ceil(halfW); col++) {
-      const x = halfW - col - 0.5, y = halfH - row - 0.5; // From the middle; both positive.
-      const inside = -edge(x, y, Math.min(radius, halfH)) / rim;
-      let sideways = 0, down = 0;
-      if (inside < 1) {
-        const nx = edge(x + 1, y, round) - edge(x - 1, y, round), ny = edge(x, y + 1, round) - edge(x, y - 1, round);
-        const thrown = bend(inside) * depth / most / (Math.hypot(nx, ny) || 1);
-        sideways = nx * thrown * 127;
-        down = ny * thrown * 127;
-      }
-      // In the top left corner, inwards is right and down.
-      for (const [px, sx] of [[col, 1], [width - 1 - col, -1]]) {
-        for (const [py, sy] of [[row, 1], [height - 1 - row, -1]]) {
-          map.data.set([128 + sideways * sx, 128 + down * sy, 128, 255], (py * width + px) * 4);
-        }
-      }
-    }
-  }
-  g.putImageData(map, 0, 0);
-  return canvas.toDataURL();
-}
-
-const SPLIT = 0.06; // Glass bends blue a little more than red, which gives its edge a thin rainbow.
-const only = (row) => [0, 1, 2].map((i) => (i === row ? `${[0, 1, 2].map((j) => +(i === j)).join(' ')} 0 0` : '0 0 0 0 0')).join(' ') + ' 0 0 0 1 0';
-
+let lens, light;
 let count = 0;
 
 /**
- * Make `el` a pane of glass, now and at whatever size it becomes. `cut` gets its height and says how it's cut:
- * how round its corners are, how wide its rim is, how far that throws the light, and how frosted it is.
+ * Make `el` a pane of glass, now and whenever its size changes. Its style sheet says how high its o is, in --o.
+ * `frost` is how rough the glass is, in pixels. `round`: it's an o until it's held, so it has a light for that too.
+ * Without the `lens` it only gets the light, which also fits something taller than its o.
  */
-export function liquid(el, cut) {
-  if (!canBend()) return;
-  el.classList.add('bent');
-  const svg = node('svg', { width: 0, height: 0, 'aria-hidden': true, style: 'position:absolute' });
-  el.append(svg);
-  let shape = '';
-  new ResizeObserver(() => {
-    const width = el.offsetWidth, height = el.offsetHeight;
-    if (!width || !height || shape === `${width} ${height}`) return;
-    shape = `${width} ${height}`;
-    const { radius, rim, depth, frost } = cut(height);
-    const most = depth * 0.75; // The rim never throws light further than this.
-    const all = { x: 0, y: 0, width, height };
-    const id = `glass-${++count}`; // A new name, because browsers remember what a filter looked like.
-    const filter = node('filter', { id, ...all, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' });
-    filter.append(
-      node('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: frost, result: 'soft' }),
-      node('feImage', { ...all, href: drawMap(width, height, radius, rim, depth, most), preserveAspectRatio: 'none', result: 'map' }),
-      ...['red', 'green', 'blue'].flatMap((colour, i) => [
-        node('feDisplacementMap', { in: 'soft', in2: 'map', scale: most * 2 * (1 + SPLIT * (i - 1)), xChannelSelector: 'R', yChannelSelector: 'G' }),
-        node('feColorMatrix', { values: only(i), result: colour }),
-      ]),
-      node('feBlend', { in: 'red', in2: 'green', mode: 'screen', result: 'both' }),
-      node('feBlend', { in: 'both', in2: 'blue', mode: 'screen' }),
-    );
-    svg.replaceChildren(filter);
-    el.style.backdropFilter = `url(#${id})`;
-  }).observe(el);
+export function liquid(el, { frost = 2, round = false, lens: bent = true } = {}) {
+  el.style.setProperty('--light', `url(${light ??= drawLight()})`);
+  if (round) el.style.setProperty('--round', `url(${drawLight(2)})`);
+  if (!canBend || !bent) return;
+  const id = `glass-${++count}`;
+  const pieces = (lens ??= drawLens()).map((href, i) => node('feImage', { href, preserveAspectRatio: 'none', y: 0, result: `piece${i}` }));
+  const shift = (more) => ({ in: 'SourceGraphic', in2: 'lens', xChannelSelector: 'R', yChannelSelector: 'G', 'data-more': more });
+  const bends = (small.matches ? [0] : [-SPLIT, 0, SPLIT]).map((more) => node('feDisplacementMap', shift(1 + more)));
+  const filter = node('filter', { id, x: 0, y: 0, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' }, [
+    ...pieces,
+    node('feMerge', { result: 'lens' }, [1, 0, 2].map((i) => node('feMergeNode', { in: `piece${i}` }))),
+    ...(bends.length === 1 ? [bends[0], node('feColorMatrix', { values: only([1, 1, 1]) })] : [
+      ...bends.flatMap((pass, i) => [pass, node('feColorMatrix', { values: only([0, 1, 2].map((j) => +(i === j))), result: `colour${i}` })]),
+      node('feBlend', { in: 'colour0', in2: 'colour1', mode: 'screen', result: 'both' }),
+      node('feBlend', { in: 'both', in2: 'colour2', mode: 'screen' }),
+    ]),
+    node('feGaussianBlur', { stdDeviation: frost }), // Last, so it also smooths what bending leaves ragged.
+  ]);
+  el.append(node('svg', { 'aria-hidden': true, style: 'position:absolute;width:0;height:0' }, [filter])); // Any larger and it would catch clicks.
+  el.style.backdropFilter = `url(#${id})`;
+
+  const put = (what, set) => { for (const [name, value] of Object.entries(set)) what.setAttribute(name, value); };
+  new ResizeObserver(([{ borderBoxSize: [{ inlineSize: width, blockSize: height }] }]) => {
+    if (!width || !height) return;
+    const end = height / 2;
+    put(filter, { width, height });
+    // The middle goes a little under both ends, so there's no seam.
+    [[0, end], [end - 1, Math.max(0, width - height) + 2], [width - end, end]].forEach(([x, wide], i) => put(pieces[i], { x, width: wide, height }));
+    for (const pass of bends) pass.setAttribute('scale', EDGE * height * pass.dataset.more);
+  }).observe(el, { box: 'border-box' });
 }

@@ -28,6 +28,7 @@ export function startFront({ pitch, field, ground, calm }) {
   let last = 0;
   let running = false;
   let left = false;
+  let hinted = 0;     // How wide the field was when its hint was chosen.
 
   const look = (slices) => mouth.look(slices, at, up);
   const words = () => rows.flatMap((row) => row.parts);
@@ -67,19 +68,20 @@ export function startFront({ pitch, field, ground, calm }) {
     align();
   }
 
-  /** The edge of the tongue runs behind the field, below its words, so there's always something for its glass to bend. */
+  /** The edge of the tongue shows through the field, below its words. */
   function align() {
     const o = long().vowel.getBoundingClientRect();
     up = TONGUE - (o.top + (FIELD.top + FIELD.height * 0.74) * size) / innerHeight * 100;
   }
 
-  /** One by one, because the field's glass is a style of its own. */
   const put = (sizes) => { for (const [name, px] of Object.entries(sizes)) field.style.setProperty(name, px === null ? '' : `${px.toFixed(1)}px`); };
 
   /** Keep the field inside the o, with a hint that fits. */
   function place() {
     const o = long().vowel.getBoundingClientRect();
     const page = field.offsetParent.getBoundingClientRect();
+    if (o.width !== hinted) requestAnimationFrame(fitHint);
+    hinted = o.width;
     put({
       left: o.left - page.left + FIELD.left * size,
       top: o.top - page.top + field.offsetParent.scrollTop + FIELD.top * size,
@@ -87,6 +89,10 @@ export function startFront({ pitch, field, ground, calm }) {
       height: FIELD.height * size,
       '--o': FIELD.height * size,
     });
+  }
+
+  function fitHint() {
+    if (left) return;
     const input = field.querySelector('input');
     pen.font = getComputedStyle(input).font;
     input.placeholder = pen.measureText(hint).width < input.clientWidth ? hint : 'YouTube link';
@@ -168,7 +174,7 @@ export function startFront({ pitch, field, ground, calm }) {
       at += seconds * 0.05;
       mouth.look(SLICES, 0.5 - 0.5 * Math.cos(Math.acos(1 - 2 * REST) + (at - REST) * Math.PI), up);
     }
-    // The field can't follow every frame of this: its glass is made for one size.
+    // The field is away while the o around it changes.
     const open = long().row.parts.every((part) => !part.back);
     if (open !== body.classList.contains('sung')) {
       if (open) place();

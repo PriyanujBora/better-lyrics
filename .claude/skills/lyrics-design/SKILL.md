@@ -18,7 +18,10 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 | Ground | The song's cover in six flat inks with clean edges, a thin slice of it pulled wide (`ground.js`). No blur, no gradients. | A blurred cover is what every player has. |
 | No cover | Our own: a singing mouth. The icon is the same mouth, whose lips are the letter o. | |
 | Colour | Only from the cover. White is sung, 46% white isn't yet. No accent colour. | Colour means "this song", brightness means "now". |
-| Glass | Only what can be pressed, in the shape of a held o. Clear, with a rim that bends what's behind it (`glass.js`). | Glass on everything means nothing. |
+| Glass | Only what can be pressed, in the shape of an o or a held o. Flat and clear in the middle, soft behind text, and it bends what's behind it at its rim (`glass.js`). It gives way when pressed and springs back. | Glass on everything means nothing. |
+| Player | A long o for the song, then back, Play and forward as round ones. On a phone back and forward are on top of Play, under the thumb. For a single YouTube song they go by a line. | |
+| Another song | A round button next to the title that's pulled open into the field for a link. | A field that's always there gets in the way of the lyrics. |
+| Cover | Not on the website, where the video shows it. In the apps and the floating window, yes. | |
 | Motion | Sideways: things open, close and get longer. Even pace, soft start and end. Lyrics move up as one sheet. | Time runs sideways here. |
 | Rest | A music break is two notes on a beam that closes until the singing starts. | It says how long, without words. |
 | Type | One typeface, Held. Size and brightness make the order, not more styles. | |
@@ -33,9 +36,13 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 
 ## Traps
 
-- **Glass needs an edge behind it.** Over one flat colour it's just a dark pill. On the start page the tongue's edge runs behind the field for that reason.
+- **Glass needs an edge behind it.** Over one flat colour it's just a dark pill.
+- **On the start page the field isn't glass.** It's the hole of the letter and shows the ground as it is. Bent, the tongue's edge became a loose stripe.
+- **Keep the lens flat.** A round one turns letters into rows of blobs and cells, which some people can't stand to look at. For the same reason, no more small round buttons than there are now.
+- What holds the filter has no size, or it catches the clicks meant for the button under it.
+- Glass can't see through a parent that is clipped, masked or see-through. Clip the pane itself.
 - **Never set `style.cssText` on glass.** Its filter is an inline style and would be wiped.
-- Only Chromium can bend. Elsewhere `.bent` is missing: check that the plain version looks right too.
+- Only Chromium can bend: check that the plain version looks right too.
 - Tight letter spacing cuts off last letters when text is painted with a background. `.w` has padding for that.
 - Rows are fixed before anyone sings (`lay()`), or a growing word pushes the next one to a new row. The page works them out itself: Safari's own balancing goes by how long words were before they grew.
 - A canvas that moves to the floating window isn't shown until it's drawn on again (`ground.moved()`).

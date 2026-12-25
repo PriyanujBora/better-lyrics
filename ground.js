@@ -2,6 +2,8 @@
 // vowel is: a thin slice of it is pulled sideways until it fills the window. Which slice depends on how far the song
 // has got.
 
+import { breathe } from './lib.js';
+
 const SLICES = 16;           // How many times wider than the window a held cover is.
 const WIDE = 48, HIGH = 160; // A cover is cut on a grid of this size...
 const FINE = 64, TALL = 8;   // ...and printed this many times finer. It's pulled wide, so it needs the most in that direction.
@@ -207,13 +209,6 @@ function print(which, inks) {
   g.globalCompositeOperation = 'source-over';
   return { canvas, best };
 }
-
-/** Let the page draw in between, so nothing that's moving stops for this. Timers would be too slow behind a floating window. */
-const breathe = () => new Promise((done) => {
-  const { port1, port2 } = new MessageChannel();
-  port1.onmessage = done;
-  port2.postMessage(0);
-});
 
 /** A cover, or our own when there's none, ready to be held. */
 async function hold(picture) {

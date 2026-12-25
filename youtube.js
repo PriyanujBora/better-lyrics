@@ -133,5 +133,8 @@ export function createYouTube(frame, { read, problem }) {
     if (command === 'previous') player.getCurrentTime() > 5 || !(player.getPlaylistIndex() > 0) ? player.seekTo(0, true) : player.previousVideo();
   }
 
-  return { play, control };
+  /** Someone is about to paste a link: get YouTube's player on its way. If that fails, play() says so. */
+  const prepare = () => { loadApi().catch(() => {}); };
+
+  return { play, control, prepare };
 }

@@ -48,6 +48,8 @@ function broken(css, js) {
 
 test('the page keeps to its design language', () => assert.deepEqual(broken(styles, scripts), []));
 
+test('what holds the lens has no size, or it would catch clicks', () => assert.match(read('glass.js'), /node\('svg', \{[^}]*width:0;height:0/));
+
 test('the design check notices what it should', () => {
   const css = ['h2 { font-family: Inter, sans-serif; }', '#bg { filter: blur(40px); }', '.card { box-shadow: 0 2px 8px #000; }', '.card { border: 1px solid #fff; }', '#bg { background: linear-gradient(#470a1e, #23040f); }', '.w { transform: scaleX(2); }', 'a { color: #6366f1; }', '@keyframes rise { from { opacity: 0; translate: 0 20px; } }'];
   for (const bad of css) assert.equal(broken(bad, '').length, 1, bad);

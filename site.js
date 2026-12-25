@@ -7,6 +7,8 @@ await writeFile('dist/_headers', `/*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
+/held.woff2
+  Cache-Control: public, max-age=86400
 `);
 for (const name of ['Lyrics.exe', 'Lyrics.dmg']) {
   const found = await stat(`dist/download/${name}`).catch(() => null);

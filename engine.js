@@ -1,7 +1,7 @@
 // Turns what the player reports into what the page shows: the song, its position, cover and lyrics.
 // Runs in the page, so the website and the apps all work the same way without a server.
 import {
-  PositionTracker, addBreaks, cleanTrack, guesses, inCollection, languageOf, parseLrc, parseTtml, parseWordSync, pickBest, pickSession,
+  PositionTracker, addBreaks, breathe, cleanTrack, guesses, inCollection, languageOf, parseLrc, parseTtml, parseWordSync, pickBest, pickSession,
   readCollection, shift, timeBetween,
 } from './lib.js';
 
@@ -132,7 +132,15 @@ let collection = null;
 function loadCollection() {
   collection ??= fetch(`${AMLL}/metadata/raw-lyrics-index.jsonl`, { signal: AbortSignal.timeout(30000) })
     .then((res) => (res.ok ? res.text() : Promise.reject(new Error(`${res.status}`))))
-    .then(readCollection)
+    .then(async (text) => {
+      const rows = text.split('\n');
+      const songs = new Map();
+      for (let i = 0; i < rows.length; i += 200) { // Thousands of songs in one go would hold up a phone.
+        readCollection(rows.slice(i, i + 200), songs);
+        await breathe();
+      }
+      return songs;
+    })
     .catch((error) => {
       console.warn(`No singer information for now: ${error.message}`);
       setTimeout(() => { collection = null; }, 600000); // Look again later.

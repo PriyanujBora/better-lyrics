@@ -8,6 +8,13 @@
 <meta name="theme-color" content="#470a1e">
 <link rel="icon" href="icon.svg">
 <link rel="preload" href="held.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="engine.js">
+<link rel="modulepreload" href="lib.js">
+<link rel="modulepreload" href="glass.js">
+<link rel="modulepreload" href="ground.js">
+<link rel="modulepreload" href="hold.js">
+<link rel="modulepreload" href="youtube.js">
+<link rel="modulepreload" href="front.js">
 <style>
   /* Why things look the way they do is written down in .claude/skills/lyrics-design. Read it before changing them. */
   @font-face { font-family: Held; src: url(held.woff2); font-weight: 100 900; font-display: block; }
@@ -16,7 +23,14 @@
   @property --dim { syntax: '<number>'; inherits: true; initial-value: .46; }
   @property --thick { syntax: '<length>'; inherits: true; initial-value: 4px; }
   @property --knob { syntax: '<length>'; inherits: true; initial-value: 2px; }
-  :root { color-scheme: dark; --side: clamp(20px, 6.2vw, 104px); --pull: cubic-bezier(.2, .85, .25, 1); }
+  @property --cut { syntax: '<length>'; inherits: false; initial-value: 0px; }
+  /* These belong to one element. If its children had to hear about them too, every frame would cost more. */
+  @property --x { syntax: '*'; inherits: false; }
+  @property --edge { syntax: '*'; inherits: false; }
+  :root { color-scheme: dark; -webkit-tap-highlight-color: transparent; --side: clamp(20px, 6.2vw, 104px); --near: var(--side); --pull: cubic-bezier(.2, .85, .25, 1);
+    /* Something that was held, let go: it springs back. The long one does so gently, or it would leave the screen. */
+    --free: linear(0, .074 3%, .343 7%, .717 12%, 1.043 18%, 1.214 23%, 1.217 29%, 1.121 36%, 1.014 42%, .954 49%, .949 56%, .975 63%, 1.001 70%, 1.012 77%, 1.01 85%, 1.003 92%, 1);
+    --free-long: linear(0, .023 3%, .11 7%, .252 12%, .42 18%, .589 23%, .736 29%, .852 36%, .934 42%, .986 49%, 1.013 56%, 1.024 63%, 1.025 70%, 1.02 77%, 1.014 85%, 1.009 92%, 1); }
   * { box-sizing: border-box; }
   html { background: #23040f; }
   body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); color: #fff; font: 600 15px/1.4 Held, "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; }
@@ -31,16 +45,17 @@
   #bg > * { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 0 0; }
   canvas { will-change: transform; }
 
-  /* ---- glass: only what can be pressed. glass.js makes it bend what's behind it where the browser can ---- */
-  .glass { background: rgb(0 0 0 / .2); -webkit-backdrop-filter: blur(10px) saturate(1.25); backdrop-filter: blur(10px) saturate(1.25); box-shadow: 0 8px 30px rgb(0 0 0 / .16), inset 0 1px 14px rgb(255 255 255 / .07); }
-  /* Light from the upper left, along the edge. */
-  .glass::before { content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: linear-gradient(165deg, rgb(255 255 255 / .66), rgb(255 255 255 / .16) 34%, rgb(255 255 255 / .1) 62%, rgb(255 255 255 / .44)); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  /* ---- glass: only what can be pressed. glass.js bends what's behind it where the browser can, and draws its light ----
+     Every pane is an o, --o high, or an o that's held. Its light is drawn once and pulled as long as the pane is, by its middle. */
+  .glass { position: relative; height: var(--o); border-radius: 99px; background: rgb(255 255 255 / .07); -webkit-backdrop-filter: blur(9px) saturate(1.3) brightness(1.15); backdrop-filter: blur(9px) saturate(1.3) brightness(1.15); box-shadow: 0 6px 22px rgb(0 0 0 / .15); }
+  .glass::before { content: ''; position: absolute; inset: 0; pointer-events: none; border: 0 solid; border-image: var(--light) 64 fill / calc(var(--o) / 2) stretch; }
+  #panel > button::before, .web.on #open:not(.wide)::before { border-image-source: var(--round); }
 
   /* ---- song ---- */
   header { grid-area: 1 / 1; display: flex; align-items: center; gap: 16px; padding: 24px var(--side) 12px; min-width: 0; }
   /* The line on the cover is where the song is, and the slice of the cover that fills the window. */
-  #cover { position: relative; flex: none; width: 56px; height: 56px; background: center / cover; }
-  #cover::after { content: ''; position: absolute; inset: -5px auto -5px calc(var(--at, 0) * 100% - 1px); width: 2px; background: #fff; }
+  #cover { --size: 56px; position: relative; flex: none; width: var(--size); height: var(--size); background: center / cover; }
+  #cover::after { content: ''; position: absolute; inset: -5px auto -5px -1px; width: 2px; background: #fff; transform: translateX(calc(var(--at, 0) * var(--size))); }
   .bare #cover { display: none; }
   #names { min-width: 0; }
   h1, #artist { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -49,9 +64,9 @@
 
   /* ---- lyrics ---- */
   /* --top grows as lines scroll away, so the first line of a song isn't faded. */
-  main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 60%, rgb(0 0 0 / .62) calc(100% - 112px), rgb(0 0 0 / .4) calc(100% - 52px), transparent); grid-area: 2 / 1 / -1; container-type: inline-size; position: relative; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 14px var(--side) 0; scrollbar-width: none; -webkit-mask: var(--fade); mask: var(--fade); }
+  main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 56%, rgb(0 0 0 / .6) calc(100% - 110px), rgb(0 0 0 / .26) calc(100% - 64px), rgb(0 0 0 / .16) calc(100% - 20px), transparent); grid-area: 2 / 1 / -1; container-type: inline-size; position: relative; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 14px var(--side) 0; scrollbar-width: none; -webkit-mask: var(--fade); mask: var(--fade); }
   main::after { content: ''; display: block; height: 80vh; }
-  main.still::after { height: 140px; }
+  main.still::after { height: 190px; }
   main p { margin: 0 0 .42em; font-size: clamp(26px, 5cqi, 66px); line-height: 1.1; font-weight: 700; letter-spacing: -.024em; text-wrap: balance; overflow-wrap: anywhere; }
   /* Scripts that need room above and below their letters. */
   main.tall p { line-height: 1.36; }
@@ -115,32 +130,36 @@
   .rest.now svg, .rest.past svg { opacity: 1; }
   .rest.right svg { margin-inline-start: auto; }
 
-  /* ---- player ---- */
-  footer { grid-area: 3 / 1; container-type: inline-size; position: relative; z-index: 1; padding: 0 var(--side) 24px; pointer-events: none; }
-  #panel { position: relative; pointer-events: auto; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 2px 14px; min-height: 64px; padding: 0 14px 0 12px; border-radius: 32px; font-size: 14px; }
-  #clock { display: contents; }
-  #panel > * { grid-row: 1; }
-  #time { grid-area: 1 / 2; }
-  #seek { grid-column: 3; }
-  #length { grid-area: 1 / 4; }
-  #timing { grid-column: 5; }
-  #time, #length, #offset { font-feature-settings: 'tnum'; white-space: nowrap; }
-  #buttons, #timing { display: flex; align-items: center; }
-  #panel button { width: 40px; height: 40px; border-radius: 20px; transition: background .15s; }
-  #panel button:hover { background: rgb(255 255 255 / .14); }
-  #panel button:active { background: rgb(255 255 255 / .24); }
+  /* ---- player: a long o for the song, and round ones to go back, play and go on ---- */
+  footer { grid-area: 3 / 1; container-type: inline-size; position: relative; z-index: 1; padding: 0 var(--near) 24px; pointer-events: none; }
+  #panel { --o: 54px; --key: 46px; display: grid; grid-template: "track previous toggle next" var(--o) / minmax(0, 1fr) var(--key) var(--o) var(--key); gap: 10px; place-items: center; }
+  #panel > * { pointer-events: auto; }
+  #track { grid-area: track; justify-self: stretch; display: flex; align-items: center; gap: 14px; padding: 0 21px; font-size: 14px; }
+  #length { opacity: .74; }
+  #pop { flex: none; width: 40px; height: 40px; margin: 0 -11px 0 -4px; border-radius: 99px; }
+  #pop svg { width: 21px; height: 21px; }
+  #previous { grid-area: previous; }
+  #toggle { grid-area: toggle; }
+  #next { grid-area: next; }
+  :is(#previous, #next) { --o: var(--key); }
+  /* Glass gives way under a finger and springs back. */
+  #panel > button { width: var(--o); touch-action: manipulation; transition: width .8s var(--free), background-color .4s; }
+  #panel > button:active { width: calc(var(--o) + 12px); background-color: rgb(255 255 255 / .2); transition-duration: .14s; transition-timing-function: ease-out; }
+  /* A bar means another song. Without one, it's a line back or on. */
+  #panel .line, .lines .song { display: none; }
+  .lines .line { display: block !important; }
+  @media (hover: hover) { :is(#panel > button, #pop):hover { background-color: rgb(255 255 255 / .13); } }
+  #time, #length { font-feature-settings: 'tnum'; white-space: nowrap; }
   #toggle svg { width: 30px; height: 30px; }
   /* One opens as the other closes. */
   #toggle :is(.play, .pause) { transform-origin: center; transition: transform .28s var(--pull); }
   #toggle .pause, #toggle.playing .play { transform: scaleX(0); }
   #toggle.playing .pause { transform: none; }
-  #offset { min-width: 3.4em; text-align: center; }
-  #timing svg { width: 20px; height: 20px; }
   /* The line and its circle are painted together as one shape, so they can't drift apart or differ in colour.
      The slider is 6px wider on each side so the circle's middle travels the exact length of the line. */
   #seek {
     --x: calc(6px + (100% - 12px) * var(--at, 0)); --cap: calc(var(--thick) / 2); --rest: rgb(255 255 255 / .26);
-    appearance: none; width: calc(100% + 12px); height: 28px; margin: 0 -6px; cursor: pointer;
+    appearance: none; flex: 1; min-width: 0; height: 100%; margin: 0 -6px; cursor: pointer;
     background:
       radial-gradient(circle at var(--x) 50%, #fff calc(var(--knob) - .3px), transparent calc(var(--knob) + .3px)),
       radial-gradient(circle at 6px 50%, #fff calc(var(--cap) - .3px), transparent calc(var(--cap) + .3px)),
@@ -149,36 +168,32 @@
       radial-gradient(circle at 0 50%, var(--rest) calc(var(--cap) - .3px), transparent calc(var(--cap) + .3px)) 100% 50% / 6px 100% no-repeat;
     transition: --thick .2s var(--pull), --knob .2s var(--pull);
   }
-  #seek::-webkit-slider-runnable-track { height: 28px; }
-  #seek::-webkit-slider-thumb { appearance: none; width: 12px; height: 28px; opacity: 0; }
-  #seek::-moz-range-track { height: 28px; background: none; }
-  #seek::-moz-range-thumb { width: 12px; height: 28px; border: 0; opacity: 0; }
+  #seek::-webkit-slider-runnable-track { height: 100%; }
+  #seek::-webkit-slider-thumb { appearance: none; width: 12px; height: 100%; opacity: 0; }
+  #seek::-moz-range-track { height: 100%; background: none; }
+  #seek::-moz-range-thumb { width: 12px; height: 100%; border: 0; opacity: 0; }
   #seek:hover, #seek:active, #seek:focus-visible { --thick: 6px; --knob: 6px; }
-  #seek:focus-visible { outline: 2px solid #fff; outline-offset: 0; border-radius: 14px; }
-  /* No room for one row: the line gets its own. */
-  @container (max-width: 639px) {
-    #panel { grid-template-columns: 1fr auto 1fr; padding: 8px 18px 6px; border-radius: 30px; gap: 0 10px; }
-    #seek { grid-area: 1 / 1 / auto / -1; height: 24px; }
-    #clock { display: block; grid-area: 2 / 1; }
-    #length::before { content: '/ '; }
-    #buttons { grid-area: 2 / 2; }
-    #timing { grid-area: 2 / 3; justify-self: end; }
+  #seek:focus-visible { outline: 0; }
+  #track:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+  /* On a phone there's no room beside Play, so they go on top of it, under the thumb. Earlier lines are further up, so back is too. */
+  @media (max-width: 559px) and (min-height: 421px) {
+    .web #panel { grid-template: ". previous" var(--key) ". next" var(--key) "track toggle" var(--o) / minmax(0, 1fr) var(--o); gap: 8px; }
+    .web #track { padding: 0 18px; gap: 12px; }
   }
-  @container (max-width: 419px) {
-    #length { display: none; }
-    #panel { padding-inline: 14px; column-gap: 4px; }
-    #offset { min-width: 2.9em; }
+  @container (max-width: 480px) {
+    body:not(.web, .mini) #length { display: none; }
   }
   #bar { display: none; position: absolute; inset: auto 0 0; height: 4px; background: rgb(255 255 255 / .22); }
   #fill { height: 100%; background: #fff; transform-origin: left; transform: scaleX(0); }
   #away { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; font-size: 17px; }
-  .pill { position: relative; height: 44px; padding: 0 20px; border-radius: 22px; white-space: nowrap; }
-  .pill:hover { background-color: rgb(255 255 255 / .12); }
+  .pill { --o: 44px; padding: 0 20px; white-space: nowrap; transition: background-color .4s; }
+  .pill:hover { background-color: rgb(255 255 255 / .13); }
+  .pill:active { background-color: rgb(255 255 255 / .24); transition-duration: 0s; }
 
   /* ---- the small always-on-top window ---- */
   .mini { grid-template-rows: auto 1fr; --side: 16px; }
   .mini header { gap: 12px; padding: 14px var(--side) 6px; }
-  .mini #cover { width: 38px; height: 38px; }
+  .mini #cover { --size: 38px; }
   .mini h1 { font-size: 15px; }
   .mini #artist { font-size: 13px; }
   .mini main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 74%, transparent); padding-top: 10px; }
@@ -186,15 +201,19 @@
   .mini main:not(.still) p, .mini main.note p { font-size: clamp(20px, 6.4cqi, 44px); }
   .mini main.still:not(.note) p { font-size: 15px; }
   .mini footer { position: absolute; inset: auto 0 0; padding: 0 8px 8px; }
-  .mini #panel { min-height: 0; background: rgb(0 0 0 / .34); clip-path: inset(0 50% round 26px); visibility: hidden; transition: clip-path .4s var(--pull), visibility 0s .4s; }
-  .mini:hover #panel, .mini footer:has(:focus-visible) #panel { clip-path: inset(0 0 round 26px); visibility: visible; transition-delay: 0s; }
+  .mini #panel { --o: 42px; --key: 36px; gap: 6px; }
+  .mini #toggle svg { width: 25px; height: 25px; }
+  .mini #track { padding: 0 15px; gap: 11px; font-size: 13px; }
+  .mini #pop { width: 32px; height: 32px; }
+  .mini #pop svg { width: 18px; height: 18px; }
+  @container (max-width: 340px) { .mini #length { display: none; } }
+  @container (max-width: 290px) { .mini #time { display: none; } }
+  /* Each opens sideways from its own middle: glass can't see through anything that's cut off as a whole. */
+  .mini #panel > * { clip-path: inset(0 50% round 99px); visibility: hidden; transition: clip-path .4s var(--pull), visibility 0s .4s, background-color .4s; }
+  .mini:hover #panel > *, .mini footer:has(:focus-visible) #panel > * { clip-path: inset(0 0 round 99px); visibility: visible; transition-delay: 0s; }
   .mini #bar { display: block; height: 3px; transition: opacity .2s; }
   .mini:hover #bar, .mini footer:has(:focus-visible) #bar { opacity: 0; }
   .mini:not(.native) #pop { display: none; }
-  .mini #panel { column-gap: 2px; padding-inline: 14px; border-radius: 26px; font-size: 13px; }
-  .mini #panel button { width: 34px; height: 34px; }
-  .mini #timing svg { width: 18px; height: 18px; }
-  .mini #offset { min-width: 3em; }
 
   /* ---- the website: the music plays in YouTube's player, next to the lyrics ---- */
   #web { display: none; }
@@ -209,10 +228,11 @@
   #get { position: relative; }
   #getit { font-size: 16px; }
   /* The menu opens sideways out of its button. */
-  #apps { position: absolute; z-index: 3; right: 0; top: calc(100% + 10px); width: min(320px, calc(100vw - 2 * var(--side))); padding: 10px; border-radius: 30px; background: rgb(24 3 11 / .62); clip-path: inset(0 0 100% 70% round 22px); visibility: hidden; transition: clip-path .3s var(--pull), visibility 0s .3s; }
-  .open #apps { clip-path: inset(0 0 0 0 round 30px); visibility: visible; transition: clip-path .55s var(--pull); }
+  #apps { --o: 60px; position: absolute; height: auto; z-index: 3; right: 0; top: calc(100% + 10px); width: min(320px, calc(100vw - 2 * var(--side))); padding: 10px; border-radius: 30px; background: rgb(24 3 11 / .62); clip-path: inset(0 0 100% 70% round 22px); visibility: hidden; transition: clip-path .2s var(--pull), visibility 0s .2s; }
+  .open #apps { clip-path: inset(0 0 0 0 round 30px); visibility: visible; transition: clip-path .32s var(--pull); }
   #apps a { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 16px; border-radius: 20px; font-size: 17px; text-decoration: none; }
-  #apps a:hover { background: rgb(255 255 255 / .14); }
+  #apps a:hover, #apps summary:active { background: rgb(255 255 255 / .14); }
+  #apps a:active { background: rgb(255 255 255 / .24); }
   #apps svg { width: 22px; height: 22px; flex: none; }
   details { padding: 12px 16px 12px; }
   summary { display: flex; align-items: center; gap: 14px; cursor: pointer; list-style: none; }
@@ -222,10 +242,11 @@
   summary .up { transform-origin: center; transition: transform .25s var(--pull); }
   [open] .up { transform: scaleY(0); }
   details p { margin: 10px 0 0; text-wrap: pretty; }
-  #open { position: relative; display: flex; align-items: center; }
+  #open { display: flex; align-items: center; }
   #link { appearance: none; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; outline: 0; color: #fff; font: inherit; letter-spacing: inherit; }
   #link::placeholder { color: rgb(255 255 255 / .84); }
-  #open:has(#link:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+  .web:not(.on) #open:has(#link:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+  #find { display: none; }
   #play { position: absolute; right: 5px; aspect-ratio: 1; border-radius: 50%; background: #fff; color: #23040f; transition: scale .3s var(--pull); }
   #link:not(:placeholder-shown) { padding-right: var(--o, 50px); }
   #play:hover { background: rgb(255 255 255 / .86); }
@@ -244,18 +265,18 @@
   .web:not(.on) :is(#how, #problem) { margin: 0; max-width: 45em; font-size: clamp(16px, 1.35vw, 20px); line-height: 1.42; text-wrap: pretty; }
   .web:not(.on):has(#problem:not(:empty)) #how { display: none; }
   /* It sits inside the letter, whose strokes are its frame. front.js keeps it there. */
-  .web:not(.on) #open { position: absolute; padding: 0 calc(var(--o, 50px) * .42); border-radius: 99px; background: rgb(35 4 15 / .4); box-shadow: none; font-size: clamp(16px, calc(var(--o, 50px) * .42), 28px); }
-  .web:not(.on) #open::before { display: none; }
-  .web:not(.on):not(.plain) #open:not(.bent) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .web:not(.on) #open { position: absolute; padding: 0 calc(var(--o, 50px) * .42); border-radius: 99px; height: var(--o, 50px); font-size: clamp(16px, calc(var(--o, 50px) * .42), 28px); }
   .web:not(.on) #open { visibility: hidden; }
   .web.sung:not(.on) #open { visibility: visible; animation: appear .4s ease-out; }
-  .web:not(.on) #play { height: calc(100% - 10px); }
+  .web:not(.on) #play { height: 68%; }
   .web:not(.on) #play svg { width: 62%; height: 62%; }
   /* The typeface didn't arrive, so there's no letter to sit in. */
   .web.plain:not(.on) #open { position: relative; visibility: visible; flex: none; width: min(100%, 560px); height: 60px; margin-bottom: auto; background: rgb(0 0 0 / .3); }
 
   /* Once a song is chosen. */
-  .web.on { grid-template: "side head" auto "side main" minmax(0, 1fr) "side foot" auto / clamp(320px, 31vw, 500px) minmax(0, 1fr); --side: clamp(20px, 3.4vw, 56px); }
+  .web.on { grid-template: "side head" auto "side main" minmax(0, 1fr) "side foot" auto / clamp(320px, 31vw, 500px) minmax(0, 1fr); --side: clamp(20px, 3.4vw, 56px); --near: var(--side); --full: min(100vw - 2 * var(--near) - 6px, 460px); }
+  /* The video shows it already. The floating window has no video, and isn't .web. */
+  .web #cover { display: none; }
   .web.on :is(#pitch, #how) { display: none; }
   .web.on #web { grid-area: side; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px 0 24px var(--side); }
   .web.on #top { order: 1; margin-top: auto; }
@@ -265,36 +286,56 @@
   .web.on #brand { order: 1; margin: 0 0 0 auto; }
   #frame { position: relative; aspect-ratio: 16 / 9; min-height: 200px; background: #000; }
   #frame > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .web.on #open { height: 48px; border-radius: 24px; padding: 0 5px 0 20px; font-size: 16px; }
+  /* Another song: an o next to this one. Held, it becomes the field for a link, and the title makes way for it. */
+  .web.on #open { --o: 48px; grid-area: head; z-index: 2; place-self: center end; margin: 8px calc(var(--near) + 3px) 0 0; width: var(--o); overflow: clip; font-size: 16px; transition: width .42s var(--pull), background-color .4s; }
+  .web.on #open:not(.wide):hover { background-color: rgb(255 255 255 / .13); }
+  .web.on #open:not(.wide):active { width: calc(var(--o) * 1.24); background-color: rgb(255 255 255 / .24); transition: width .16s ease-out; }
+  .web.on #open.wide { width: var(--full); transition: width .7s var(--free-long), background-color .4s; }
+  .web.on #link { position: absolute; right: var(--o); width: calc(var(--full) - var(--o) - 20px); padding: 0; visibility: hidden; transition: visibility 0s .42s; }
+  .web.on .wide #link { visibility: visible; transition: none; }
+  .web.on #find { display: grid; position: absolute; right: 0; width: var(--o); height: var(--o); border-radius: 50%; }
+  #find:focus-visible { outline-offset: -5px; }
+  /* The handle of the magnifier gets longer and becomes one stroke of the cross. Its ring closes and the other stroke opens. */
+  #find svg * { fill: none; stroke: currentColor; stroke-width: 2.4; transition: stroke-dasharray .34s var(--pull), stroke-dashoffset .34s var(--pull); }
+  .stem { stroke-dasharray: 7.6 40; stroke-dashoffset: -12.5; }
+  .ring { stroke-dasharray: 39 40; transform: rotate(45deg); transform-origin: 10.4px 10.4px; }
+  .slash { stroke-dasharray: 0 40; }
+  .wide .stem { stroke-dasharray: 16.4 40; stroke-dashoffset: 0; }
+  .wide .ring { stroke-dasharray: 0 40; }
+  .wide .slash { stroke-dasharray: 16.4 40; }
+  .web.on #open:has(#link:not(:placeholder-shown)) #find { visibility: hidden; }
   .web.on #play { height: 38px; }
+  .web.on #names { --cut: -16px; flex: 1; -webkit-mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); transition: --cut .42s var(--pull); }
+  .web.on:has(#open.wide) #names { --cut: calc(var(--full) - 42px); transition: --cut .7s var(--free-long); }
   .web.on #problem { margin: 0; text-wrap: pretty; }
-  .web.on header { grid-area: head; }
+  .web.on header { grid-area: head; padding: 20px calc(var(--side) + 64px) 12px var(--side); }
   .web.on main { grid-area: main / main / foot / main; }
   .web.on footer { grid-area: foot; }
   .web.on #away { grid-area: head / main / foot; position: static; }
-  .web:not(.list) :is(#previous, #next) { display: none; }
   @media (max-width: 859px) {
-    .web.on { grid-template: "side" auto "head" auto "main" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); --side: 20px; }
+    .web.on { grid-template: "side" auto "head" auto "main" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); --side: 20px; --near: 12px; }
     .web.on #web { padding: 0 0 4px; gap: 10px; }
     .web.on #frame { width: 100%; max-width: calc(34vh * 16 / 9); min-width: 200px; margin: 0 auto; }
-    .web.on :is(#open, #problem) { margin: 0 var(--side); }
+    .web.on #problem { margin: 0 var(--side); }
+    .web.on #open { margin-top: 2px; }
     .web.on #top { display: none; }
     .web.on #away { grid-area: head / side / foot; }
-    .web.on header { padding-block: 8px; }
+    .web.on header { padding-block: 8px 6px; }
   }
-  /* From the letter it's in to its place next to the song, the field is one thing that gets shorter.
-     Its glass is made for one size, so it does without on the way. */
+  /* The letter the link went in is let go: on its way to its place next to the song it becomes a round o again.
+     Its glass can't be pulled from there, so it does without on the way. */
   #open { view-transition-name: field; }
   ::view-transition-group(*) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3, .7, .2, 1); }
-  ::view-transition-group(field) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  ::view-transition-group(field) { border-radius: 99px; background: rgb(255 255 255 / .16); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   ::view-transition-old(field) { display: none; }
-  ::view-transition-new(field) { height: 100%; animation: none; }
+  ::view-transition-new(field) { width: 100%; height: 100%; object-fit: contain; object-position: right; animation: none; }
   ::view-transition-old(root) { animation-duration: .25s; }
 
   /* ---- little room ---- */
   @media (max-width: 859px) {
     body:not(.mini) header { padding-top: 16px; }
-    body:not(.mini) footer { padding: 0 12px 14px; }
+    body:not(.mini) { --near: 12px; }
+    body:not(.mini) footer { padding-bottom: 14px; }
     .web:not(.on) #web { padding-top: 16px; }
     #top { gap: 18px; }
   }
@@ -304,9 +345,11 @@
   /* Short: the lyrics matter most. */
   @media (max-height: 420px) {
     body:not(.mini) header { padding-block: 10px 4px; }
-    body:not(.mini) #cover { width: 40px; height: 40px; }
+    body:not(.mini) #cover { --size: 40px; }
     body:not(.mini) footer { padding-bottom: 8px; }
-    body:not(.mini) #panel { min-height: 48px; }
+    #panel { --o: 42px; --key: 36px; gap: 6px; }
+    #toggle svg { width: 25px; height: 25px; }
+    :is(#previous, #next) svg { width: 21px; height: 21px; }
     main p, main.note p { font-size: clamp(20px, 5cqi, 34px); }
   }
   @media (max-height: 150px) {
@@ -314,13 +357,14 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    main p, #toggle *, .mini #panel, #apps { transition: none !important; }
+    main p, #toggle *, #find *, .pill, #apps, #open, #link, #names, #panel > * { transition: none !important; }
+    #panel > button:active { width: var(--o); }
     .open .back, main.note :is(p, i), .web.sung #open { animation: none !important; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   }
 </style>
 </head>
-<body>
+<body ontouchstart=""><!-- Without that, iPhones don't show what's being pressed. -->
 <div id="bg"></div>
 <section id="web" aria-label="Choose a song">
   <nav id="top">
@@ -341,8 +385,9 @@
   </nav>
   <div id="frame"></div>
   <h2 id="pitch" aria-label="Every word as long as it’s sung."></h2>
-  <form id="open" class="glass">
+  <form id="open">
     <input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link">
+    <button type="button" id="find" aria-label="Play another song" title="Play another song" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stem" d="M6.2 6.2L20.4 20.4"/><circle class="ring" cx="10.4" cy="10.4" r="6.2"/><path class="slash" d="M17.8 6.2L6.2 17.8"/></svg></button>
     <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></button>
   </form>
   <p id="how">YouTube and YouTube Music play right here, with nothing to install. To follow Spotify, Apple Music or any browser tab, <button type="button" id="getit2">get the app</button>.</p>
@@ -357,20 +402,16 @@
 </header>
 <main id="lyrics" class="still"></main>
 <footer>
-  <div id="panel" class="glass">
-    <div id="buttons">
-      <button id="previous" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M4 6h3v12H4zM20 6v12L8.5 12z"/></svg></button>
-      <button id="toggle" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path class="play" d="M7 4v16l13-8z"/><path class="pause" d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z"/></svg></button>
-      <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M17 6h3v12h-3zM4 6l11.5 6L4 18z"/></svg></button>
-    </div>
-    <span id="clock"><span id="time">0:00</span> <span id="length"></span></span>
-    <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Song position">
-    <div id="timing">
-      <button id="later" aria-label="Show lyrics later" title="Show lyrics later"><svg viewBox="0 0 24 24"><path d="M5 10.8h14v2.4H5z"/></svg></button>
-      <span id="offset" title="Lyrics timing">0.0 s</span>
-      <button id="earlier" aria-label="Show lyrics earlier" title="Show lyrics earlier"><svg viewBox="0 0 24 24"><path d="M5 10.8h5.8V5h2.4v5.8H19v2.4h-5.8V19h-2.4v-5.8H5z"/></svg></button>
+  <div id="panel">
+    <div id="track" class="glass">
+      <span id="time">0:00</span>
+      <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Song position">
+      <span id="length"></span>
       <button id="pop" aria-label="Float on top" title="Float on top"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2.5 4h19v7h-2.2V6.2H4.7v11.6h5.8V20h-8zM12.5 13h9v7h-9z"/></svg></button>
     </div>
+    <button class="glass" id="previous"><svg viewBox="0 0 24 24"><path class="song" d="M4 6h3v12H4zM20 6v12L8.5 12z"/><path class="line" d="M11.2 6v12l-9.4-6zM21 6v12l-9.4-6z"/></svg></button>
+    <button id="toggle" class="glass" aria-label="Play"><svg viewBox="0 0 24 24"><path class="play" d="M7 4v16l13-8z"/><path class="pause" d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z"/></svg></button>
+    <button class="glass" id="next"><svg viewBox="0 0 24 24"><path class="song" d="M17 6h3v12h-3zM4 6l11.5 6L4 18z"/><path class="line" d="M3 6l9.4 6L3 18zM12.8 6l9.4 6-9.4 6z"/></svg></button>
   </div>
   <div id="bar"><div id="fill"></div></div>
 </footer>
@@ -402,7 +443,6 @@
   let active = null;   // Index of the newest line being sung; null means "place it again without animating".
   let first = null;    // Lines can overlap: index of the oldest one still being sung...
   let singing = '';    // ...and all of them, to notice when any one stops.
-  let offsetMs = 0;
   let browsing = false; // Someone scrolled away from the current line...
   let scrolledAt = 0;   // ...this is when they last did...
   let backAt = 0;       // ...and this is when we go back.
@@ -514,6 +554,11 @@
   function showLyrics() {
     active = first = null;
     lines = [];
+    showLines();
+    nameSteps();
+  }
+
+  function showLines() {
     if (state.status !== 'ok') return;
     if (lyrics.kind === 'loading') return message('Looking for lyrics', 2);
     if (lyrics.kind === 'none') return message(onWeb ? 'No lyrics found for this song. A link to another upload of it may work.' : 'No lyrics found for this song.');
@@ -653,7 +698,7 @@
   }
 
   /** How much of the lyrics is clear of the player. The small window's only shows when it's pointed at. */
-  const clear = () => box.clientHeight - (box.ownerDocument.body.classList.contains('mini') ? 0 : $('panel').offsetHeight + 16);
+  const clear = () => box.clientHeight - (box.ownerDocument.body.classList.contains('mini') ? 0 : $('track').offsetHeight + 16);
 
   /** Scroll so the current line sits near the top. */
   function aim() {
@@ -751,24 +796,31 @@
     return heard;
   }
 
-  const now = () => (heard ?? 0) + offsetMs;
+  const now = () => heard ?? 0;
 
   /** Moving the slider makes the page lay itself out, so only do it when it would be seen. */
   let slid = null;
+  let valuedAt = 0;
   function showSlider(done) {
     const at = Math.round(done * 3000) / 3000;
     if (at === slid) return;
     slid = at;
-    if (!dragging) seek.value = at; // Safari forgets a drag if the value is set during it.
+    // What you see is drawn from --at. The value is for screen readers, so once a second will do.
+    if (!dragging && tickedAt - valuedAt > 1000) { // Safari forgets a drag if the value is set during it.
+      valuedAt = tickedAt;
+      seek.value = at;
+    }
     seek.style.setProperty('--at', at);
     $('cover').style.setProperty('--at', at);
     $('fill').style.transform = `scaleX(${at})`;
   }
 
   let tickedAt = 0;
+  let movedAt = 0; // When something last had a reason to move.
   function tick() {
     tickedAt = performance.now();
     if (state.status !== 'ok') return;
+    if (state.playing || dragging) movedAt = tickedAt;
     const at = listen();
     const known = state.durationMs > 0;
     if (!dragging) showSlider(known ? clamp(at / state.durationMs) : 0);
@@ -865,14 +917,25 @@
     }
   }
 
-  function nudge(ms) {
-    offsetMs += ms;
-    $('offset').textContent = `${offsetMs > 0 ? '+' : ''}${(offsetMs / 1000).toFixed(1)} s`;
+  $('toggle').onclick = () => press('toggle');
+  $('previous').onclick = () => (alone() ? step(-1) : press('previous'));
+  $('next').onclick = () => (alone() ? step(1) : press('next'));
+
+  /** On the website there may be just the one song, with nothing before or after it. Then these two go by a line. */
+  const alone = () => onWeb && !document.body.classList.contains('list');
+  function nameSteps() {
+    $('panel').classList.toggle('lines', alone());
+    const what = !alone() ? ['Previous song', 'Next song'] : lines.length ? ['Back a line', 'On a line'] : ['Back 10 seconds', 'On 10 seconds'];
+    ['previous', 'next'].forEach((id, i) => { $(id).title = what[i]; $(id).setAttribute('aria-label', what[i]); });
   }
-  $('earlier').onclick = () => nudge(100);
-  $('later').onclick = () => nudge(-100);
-  for (const command of ['previous', 'toggle', 'next']) {
-    $(command).onclick = () => press(command);
+  function step(way) {
+    const t = now();
+    const sung = lines.filter((line) => !line.note || line.kind.includes('music'));
+    // Well into a line, going back is to its own start.
+    const line = way > 0 ? sung.find((l) => l.focusMs > t + 50) : sung.findLast((l) => l.focusMs < t - 1200);
+    if (!line) return seekTo(!sung.length || way > 0 ? t + way * 10000 : 0);
+    glideNext = true;
+    seekTo(Math.ceil(line.focusMs));
   }
 
   /** Jump the real player. We move right away and let it catch up. */
@@ -941,7 +1004,7 @@
     const line = lines.find((l) => l.el.contains(e.target));
     if (!line) return;
     glideNext = true;
-    seekTo(Math.ceil(line.focusMs - offsetMs));
+    seekTo(Math.ceil(line.focusMs));
   });
   function fadeTop() { box.style.setProperty('--top', `${Math.min(box.scrollTop, clear() * 0.13)}px`); }
 
@@ -1003,6 +1066,7 @@
     away.id = 'away';
     const back = make('button', 'pill glass', 'Bring them back here');
     back.onclick = () => mini.close();
+    liquid(back);
     away.append(make('span', '', 'Lyrics are in the floating window. Keep this tab open.'), back);
     document.body.prepend(away);
 
@@ -1036,7 +1100,8 @@
 
   // ---------- live updates ----------
 
-  liquid($('panel'), () => ({ radius: 32, rim: 30, depth: 96, frost: 2.6 }));
+  liquid($('track'), { frost: 3 });
+  for (const id of ['previous', 'toggle', 'next']) liquid($(id), { round: true });
 
   const engine = createEngine({
     onState(next) {
@@ -1067,13 +1132,43 @@
     const youtube = createYouTube($('frame'), { read: engine.read, problem });
     tell = youtube.control;
     document.body.classList.add('web');
+    const field = $('open');
     let leave = null; // Set while the start page is up.
+    let mistyped = false;
+    /** Next to a song, the field is a round button. It's pulled open for the next link and let go again afterwards. */
+    const widen = (on) => {
+      field.classList.toggle('wide', on);
+      $('find').setAttribute('aria-expanded', on);
+      $('find').title = on ? 'Close' : 'Play another song';
+      $('find').setAttribute('aria-label', $('find').title);
+      if (on) return $('link').focus({ preventScroll: true });
+      $('link').blur();
+      if (mistyped) problem('');
+      mistyped = false;
+    };
+    $('find').onmousedown = (e) => e.preventDefault(); // Or the field would lose focus, close, and be opened again by the click.
+    $('find').onclick = () => widen(!field.classList.contains('wide'));
+    field.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !field.classList.contains('wide')) return;
+      $('link').value = '';
+      widen(false);
+      $('find').focus();
+    });
+    // Someone who leaves the page to copy a link finds the field still open.
+    field.addEventListener('focusout', (e) => { if (!field.contains(e.relatedTarget) && document.hasFocus() && !$('link').value) widen(false); });
     const start = (link) => {
       const go = () => {
         leave?.();
         leave = null;
+        if (field.closest('#web')) { // Out of the letter and next to the title it's a piece of glass.
+          $('web').after(field);
+          field.classList.add('glass');
+          liquid(field, { round: true });
+        }
+        widen(false);
         document.body.classList.add('on');
         document.body.classList.toggle('list', Boolean(link.list));
+        nameSteps();
         showState();
         replace();
       };
@@ -1084,12 +1179,21 @@
     };
     $('open').addEventListener('submit', (e) => {
       e.preventDefault();
-      const link = parseLink($('link').value);
+      const typed = $('link').value.trim();
+      const link = parseLink(typed);
+      mistyped = !link;
       if (!link) {
-        return problem(/spotify|music\.apple/i.test($('link').value)
+        const name = typed && !/[/.]/.test(typed);
+        problem(/spotify|music\.apple/i.test(typed)
           ? 'This page plays YouTube links. For Spotify and Apple Music, get the app: it follows them as they play.'
-          : /music\.youtube\.com\/(browse|channel)/i.test($('link').value) ? 'That link is for a whole album or artist. Open one of the songs and paste its link instead.'
+          : /music\.youtube\.com\/(browse|channel)/i.test(typed) ? 'That link is for a whole album or artist. Open one of the songs and paste its link instead.'
+          : name ? 'This needs a link. '
           : 'Paste a link to a YouTube or YouTube Music song or playlist.');
+        if (name) {
+          const results = `https://www.youtube.com/results?${new URLSearchParams({ search_query: typed })}`;
+          $('problem').append(Object.assign(make('a', '', `Look for “${typed}” on YouTube`), { href: results, target: '_blank', rel: 'noopener' }), ', then copy the song’s link and paste it here.');
+        }
+        return;
       }
       $('link').value = '';
       $('link').blur();
@@ -1103,13 +1207,13 @@
       $('link').value = text;
       $('open').requestSubmit();
     });
+    $('link').addEventListener('focus', youtube.prepare, { once: true });
     startMenu();
-    liquid($('open'), (high) => ({ radius: high / 2, rim: high * 0.32, depth: high * 0.52, frost: 0.4 }));
     const given = parseLink(`https://youtube.com/watch${location.search}`);
     if (given) return start(given);
     // Someone who came with a link to a song never sees the start page, so it's only loaded here.
     import('./front.js').then(({ startFront }) => {
-      if (!document.body.classList.contains('on')) leave = startFront({ pitch: $('pitch'), field: $('open'), ground, calm });
+      if (!document.body.classList.contains('on')) leave = startFront({ pitch: $('pitch'), field, ground, calm });
     });
   }
 
@@ -1124,8 +1228,8 @@
     document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target) && e.target !== $('getit2')) toggle(false); });
     menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { toggle(false); $('getit').focus(); } });
     menu.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) toggle(false); });
-    liquid($('getit'), () => ({ radius: 22, rim: 20, depth: 60, frost: 0.6 }));
-    liquid($('apps'), () => ({ radius: 30, rim: 32, depth: 120, frost: 2.4 }));
+    liquid($('getit'));
+    liquid($('apps'), { lens: false });
   }
 
   function startLocal() {
@@ -1144,14 +1248,26 @@
   } else if (onWeb) startWeb();
   else startLocal();
 
-  // Animation frames make the word sweep smooth; the timer takes over when a window is covered.
+  // Animation frames make the word sweep smooth; the timer takes over when a window is covered. While nothing
+  // plays there are no frames at all, which is kind to batteries, and the timer notices when that changes.
   const catchUp = () => { if (performance.now() - tickedAt > 40) tick(); };
   function animate(win) {
-    const frame = () => { if (box.ownerDocument === win.document) tick(); win.requestAnimationFrame(frame); };
-    win.requestAnimationFrame(frame);
+    let going = false;
+    const moving = () => performance.now() - movedAt < 1500;
+    const frame = () => {
+      if (box.ownerDocument === win.document) tick();
+      going = moving();
+      if (going) win.requestAnimationFrame(frame);
+    };
+    win.setInterval(() => {
+      if (going || !moving()) return;
+      going = true;
+      win.requestAnimationFrame(frame);
+    }, 50);
   }
   setInterval(catchUp, 50);
   animate(window);
+  nameSteps();
   if (!onWeb || document.body.classList.contains('on')) paint(null); // The start page has its own.
 </script>
 </body>

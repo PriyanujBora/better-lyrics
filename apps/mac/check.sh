@@ -46,14 +46,14 @@ sleep 12
 screencapture -x "$out/1-playing.png"
 "$out/click" 200 435; sleep 3          # A line of the lyrics.
 screencapture -x "$out/1b-jumped.png"
-"$out/click" 450 -56; sleep 2          # The progress line.
+"$out/click" 350 -51; sleep 2          # The progress line.
 echo "--- progress line clicked" >> "$out/player.log"
-"$out/click" 126 -56; sleep 2          # Pause.
+"$out/click" -139 -51; sleep 2          # Pause.
 screencapture -x "$out/2-paused.png"
-"$out/click" 126 -56; sleep 1          # Play.
-"$out/click" -90 -56; sleep 2          # Float on top.
+"$out/click" -139 -51; sleep 1          # Play.
+"$out/click" -262 -51; sleep 2          # Float on top.
 screencapture -x "$out/3-floating.png"
-"$out/click" -40 -31; sleep 3          # And back.
+"$out/click" -160 -29; sleep 3          # And back.
 screencapture -x "$out/3b-back.png"
 "$out/click"
 echo "--- player heard"; cat "$out/player.log"

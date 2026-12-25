@@ -250,10 +250,19 @@ export function parseTtml(xml) {
   return lines.sort((a, b) => a.timeMs - b.timeMs);
 }
 
-/** The collection's list of songs (one JSON object per row) -> Map of title -> [{ artists, file }]. */
-export function readCollection(jsonl) {
-  const songs = new Map();
-  for (const row of jsonl.split('\n')) {
+/** Let the page draw in between, so nothing that's moving stops for long work. Timers would be too slow behind a floating window. */
+export const breathe = () => new Promise((done) => {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => {
+    port1.close();
+    done();
+  };
+  port2.postMessage(0);
+});
+
+/** Rows of the collection's list of songs, one JSON object each, added to a Map of title -> [{ artists, file }]. */
+export function readCollection(rows, songs = new Map()) {
+  for (const row of rows) {
     if (!row.trim()) continue;
     const { metadata, rawLyricFile } = JSON.parse(row);
     const about = Object.fromEntries(metadata);

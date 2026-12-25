@@ -195,7 +195,7 @@ test('timeBetween lines up two versions, or refuses', () => {
 
 test('the collection is searched by title and artist', () => {
   const row = (title, artists, rawLyricFile) => JSON.stringify({ metadata: [['musicName', [title]], ['artists', artists]], rawLyricFile });
-  const songs = readCollection([row('Sunflower', ['Post Malone', 'Swae Lee'], 'a.ttml'), row('Sunflower', ['Someone'], 'b.ttml'), row('Evil', ['x'], '../../etc.ttml'), ''].join('\n'));
+  const songs = readCollection([row('Sunflower', ['Post Malone', 'Swae Lee'], 'a.ttml'), row('Sunflower', ['Someone'], 'b.ttml'), row('Evil', ['x'], '../../etc.ttml'), '']);
   assert.deepEqual(inCollection(songs, { title: 'Sunflower - Spider-Man: Into the Spider-Verse', artist: 'Post Malone & Swae Lee' }), ['a.ttml']);
   assert.deepEqual(inCollection(songs, { title: 'Sunflower (Remix)', artist: 'Nobody' }), []);
   assert.deepEqual(inCollection(songs, { title: 'Evil', artist: 'x' }), []); // Not a plain file name.

@@ -28,3 +28,20 @@ test('everything the page needs is packed everywhere', () => {
     for (const type of types) assert.match(read(app), new RegExp(`["'.]${type}["':]`), `${app} doesn't know .${type} files`);
   }
 });
+
+// A name that's used but never brought in only breaks once that line runs.
+test('every module can be loaded and gets what it asks for', () => {
+  const given = (name) => new Set([...read(name).matchAll(/^export (?:async )?(?:function|const|class) (\w+)/gm)].map((m) => m[1]));
+  const files = needed().filter((name) => /\.(html|js)$/.test(name));
+  const everything = new Map(files.filter((name) => name.endsWith('.js')).map((name) => [name, given(name)]));
+  for (const name of files) {
+    const text = read(name);
+    const brought = [...text.matchAll(/^\s*import \{([^}]*)\} from '\.\/([\w.-]+)'/gm)];
+    for (const [, names, from] of brought) for (const one of names.split(',').map((x) => x.trim().split(' as ')[0]).filter(Boolean)) assert.ok(everything.get(from).has(one), `${name} asks ${from} for ${one}`);
+    const known = new Set([...(everything.get(name) ?? []), ...brought.flatMap(([, names]) => names.split(',').map((x) => x.trim().split(' as ').at(-1)))]);
+    for (const [from, names] of everything) for (const one of names) {
+      if (known.has(one) || new RegExp(`(?:function|const|let|var|class) ${one}\\b|[({,]\\s*${one}\\s*[,})]`).test(text)) continue;
+      assert.ok(!new RegExp(`(?<![\\w.$'’])${one}\\(`).test(text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), `${name} uses ${one} from ${from} without importing it`);
+    }
+  }
+});
