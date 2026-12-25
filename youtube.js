@@ -36,6 +36,8 @@ export function createYouTube(frame, { read, problem }) {
   /** `link` is { video, list } from parseLink(). */
   async function play(link) {
     problem('');
+    hinted = false;
+    stuckSince = null;
     const YT = await loadApi();
     if (player && link.list && link.video) { // Only a new player can start a playlist at a given song.
       player.destroy();
@@ -64,22 +66,55 @@ export function createYouTube(frame, { read, problem }) {
   /** Loading counts as playing, unless it's been told to pause. */
   const isPlaying = (status) => status === 1 || (status === 3 && !held);
 
+  // Browsers don't let a page start sound before it's been clicked, so someone who opened a link to a
+  // song may have to press play. Without a word about it, the page would just look stuck.
+  let stuckSince = null;
+  let hinted = false;
+  function hint(status) {
+    if (status !== -1 && status !== 5) {
+      stuckSince = null;
+      if (hinted && status === 1) problem('');
+      if (status === 1) hinted = false;
+      return;
+    }
+    stuckSince ??= Date.now();
+    if (hinted || Date.now() - stuckSince < 1500) return;
+    hinted = true;
+    problem('Press play to start the song.');
+  }
+
+  // YouTube fills in the artist and the length a moment after the title, and may change the length by a
+  // second once it plays. Each would look like another song, and the lyrics would start over.
+  let video = null;
+  function describe(about, status) {
+    const long = (player.getDuration() || 0) * 1000;
+    if (video?.id !== about.video_id) video = { id: about.video_id, since: Date.now(), played: 0, known: false, long };
+    if (Math.abs(video.long - long) > 2000) video.long = long;
+    if (status === 1) video.played ||= Date.now();
+    // Some never get them, so don't wait forever.
+    video.known ||= Boolean(about.author && long) || (video.played && Date.now() - video.played > 3000) || Date.now() - video.since > 12000;
+    return video;
+  }
+
   let sent = '';
   function report() {
     const about = player?.getVideoData?.();
     if (!about?.title) return;
     const status = player.getPlayerState();
     if (status === 1) held = false;
+    const { known, long } = describe(about, status);
+    if (!known) return;
+    hint(status);
     const at = player.getCurrentTime() ?? 0;
     const playing = isPlaying(status);
-    const id = [about.video_id, about.author, at, status, playing].join();
+    const id = [about.video_id, about.author, long, at, status, playing].join();
     if (id === sent) return;
     sent = id;
     if (last?.at !== at || last.video !== about.video_id) last = { at, video: about.video_id, when: Date.now() };
     read({
       sessions: [{
         app: 'youtube', playing, title: about.title, artist: about.author ?? '', album: '',
-        positionMs: at * 1000, durationMs: (player.getDuration() || 0) * 1000, updatedMs: last.when,
+        positionMs: at * 1000, durationMs: long, updatedMs: last.when,
         rate: status === 3 ? 0 : player.getPlaybackRate() || 1, // Loading: it's on its way, but not moving yet.
         cover: `https://i.ytimg.com/vi/${about.video_id}/mqdefault.jpg`,
       }],

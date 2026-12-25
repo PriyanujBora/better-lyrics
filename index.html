@@ -345,7 +345,7 @@
     <span aria-hidden="true"><b style="--at:.9s">Every</b> <b style="--at:1.4s">word,</b></span>
     <span aria-hidden="true"><b style="--at:2.2s;--long:.45s">right</b> <b style="--at:2.65s;--long:.3s">as</b> <b style="--at:2.95s;--long:.35s">it’s</b> <b style="--at:3.3s;--long:1.2s">sung.</b></span>
   </h2>
-  <p id="how">Paste a song from YouTube to sing along here. Or get the app, which follows whatever is already playing: Spotify, Apple Music, or any browser tab.</p>
+  <p id="how">Paste a YouTube link and sing along right here, with nothing to install. There’s also an app that follows whatever you’re already playing in Spotify, Apple Music, or any browser tab.</p>
   <div id="ask">
     <form id="open">
       <input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link">
@@ -524,7 +524,7 @@
     lines = [];
     if (state.status !== 'ok') return;
     if (lyrics.kind === 'loading') return message('Looking for lyrics…');
-    if (lyrics.kind === 'none') return message('No lyrics found for this song.');
+    if (lyrics.kind === 'none') return message(onWeb ? 'No lyrics found for this song. A link to another upload of it may work.' : 'No lyrics found for this song.');
     if (lyrics.kind === 'instrumental') return message('This one is instrumental.');
     if (lyrics.kind === 'error') return message(`Couldn't get lyrics: ${lyrics.message}`);
     const synced = lyrics.kind === 'synced';
@@ -862,13 +862,14 @@
 
   let song;
   let coverWait;
+  let trouble = ''; // On the website: why the song isn't playing.
 
   const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
   function showState() {
     const ok = state.status === 'ok';
     const playing = ok && state.playing;
-    write($('title'), ok ? state.title : state.status === 'reader-down' ? 'Reconnecting…' : onWeb ? 'Loading…' : 'Nothing is playing');
+    write($('title'), ok ? state.title : state.status === 'reader-down' ? 'Reconnecting…' : onWeb ? (trouble ? 'This one won’t play' : 'Loading…') : 'Nothing is playing');
     write($('artist'), ok ? state.artist : '');
     $('toggle').classList.toggle('playing', playing);
     $('toggle').setAttribute('aria-label', playing ? 'Pause' : 'Play');
@@ -1082,7 +1083,11 @@
   }
 
   function startWeb() {
-    const problem = (text) => write($('problem'), text);
+    const problem = (text) => {
+      write($('problem'), text);
+      trouble = text;
+      if (state.status !== 'ok') showState();
+    };
     const youtube = createYouTube($('frame'), { read: engine.read, problem });
     tell = youtube.control;
     document.body.classList.add('web');
@@ -1098,7 +1103,11 @@
     $('open').addEventListener('submit', (e) => {
       e.preventDefault();
       const link = parseLink($('link').value);
-      if (!link) return problem('Paste a link to a YouTube or YouTube Music song or playlist.');
+      if (!link) {
+        return problem(/spotify|music\.apple/i.test($('link').value)
+          ? 'This page plays YouTube links. For Spotify and Apple Music, get the app: it follows them as they play.'
+          : 'Paste a link to a YouTube or YouTube Music song or playlist.');
+      }
       $('link').value = '';
       $('link').blur();
       open(link);
