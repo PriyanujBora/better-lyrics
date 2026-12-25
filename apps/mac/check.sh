@@ -30,6 +30,10 @@ wait
 "$out/Player.app/Contents/MacOS/Player" > "$out/player.log" 2>&1 &
 player=$!
 sleep 2
+# GitHub's Macs reduce motion, and then words have their full length from the start. Most people don't have that on.
+echo "reduce motion was: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | tail -1)"
+defaults write com.apple.universalaccess reduceMotion -bool false
+echo "reduce motion is: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | tail -1)"
 # Open it the way a download is opened: from the disk image, marked as coming from the internet.
 app="$out/Lyrics.app"
 rm -rf "$app"
@@ -49,6 +53,8 @@ screencapture -x "$out/2-paused.png"
 "$out/click" 126 -56; sleep 1          # Play.
 "$out/click" -90 -56; sleep 2          # Float on top.
 screencapture -x "$out/3-floating.png"
+"$out/click" -40 -31; sleep 3          # And back.
+screencapture -x "$out/3b-back.png"
 "$out/click"
 echo "--- player heard"; cat "$out/player.log"
 echo "--- app said"; head -20 "$out/app.log"
@@ -64,4 +70,7 @@ kill $player
 open "$app" & # What someone sees the first time.
 sleep 6
 screencapture -x "$out/4-first-time.png"
-true
+for button in seek toggle; do
+  grep -q "^$button" "$out/player.log" || { echo "The player never heard: $button"; failed=1; }
+done
+exit "${failed:-0}"

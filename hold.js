@@ -57,6 +57,35 @@ export function heldLetter(word, lang) {
   return last;
 }
 
+/**
+ * Split words that are `wide` pixels long, each with `gaps` before it, into as few rows as fit in `room`, and make those
+ * as even as they can be. Browsers do this too (text-wrap: balance), but Safari goes by how long words were before they
+ * grew, and then the last one falls off its row.
+ */
+export function breakRows(wide, gaps, room) {
+  const fill = (most) => {
+    const rows = [];
+    let used = Infinity;
+    wide.forEach((w, i) => {
+      used += gaps[i] + w;
+      if (used > most) {
+        rows.push([]);
+        used = w;
+      }
+      rows.at(-1).push(i);
+    });
+    return rows;
+  };
+  const fewest = fill(room).length;
+  let low = 0, high = room;
+  while (high - low > 1) {
+    const middle = (low + high) / 2;
+    if (fill(middle).length > fewest) low = middle;
+    else high = middle;
+  }
+  return fill(high);
+}
+
 // ---------- on the page ----------
 
 const make = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });

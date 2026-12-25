@@ -168,7 +168,7 @@ function trim(piece, mine, other) {
   return left;
 }
 
-/** Print the shapes, each in its ink. The deepest ink at a place wins, and depth runs straight from point to point. */
+/** Print the shapes, each in its ink. The deepest ink at a place wins, and depth runs straight from point to point. `best` is which one that is. */
 function print(which, inks) {
   const depths = inks.map((_, ink) => depth(which, ink));
   const best = new Uint8Array(which.length);
@@ -205,7 +205,7 @@ function print(which, inks) {
     g.fill(shapes[ink]);
   });
   g.globalCompositeOperation = 'source-over';
-  return canvas;
+  return { canvas, best };
 }
 
 /** Let the page draw in between, so nothing that's moving stops for this. Timers would be too slow behind a floating window. */
@@ -236,15 +236,14 @@ async function hold(picture) {
   const inks = toInks(colours, shares);
   const tidied = tidy(tidy(tidy(which, 5), 6), 6);
   await breathe();
-  const canvas = print(tidied, inks);
-  const along = (ink) => tidied.subarray(0, WIDE).filter((which) => which === ink).length;
+  const { canvas, best } = print(tidied, inks);
   return {
     el: canvas,
     look: (slices, at) => { canvas.style.transform = `translateX(${(-(slices - 1) * at * 100).toFixed(3)}%) scaleX(${slices.toFixed(4)})`; },
     // The ink that says most about the cover: colourful, and plenty of it.
     main: inks.reduce((a, b) => (b.chroma * b.share ** 0.5 > a.chroma * a.share ** 0.5 ? b : a)),
-    // The one there's most of along the top.
-    top: inks.reduce((a, b, i) => (along(i) > along(inks.indexOf(a)) ? b : a)),
+    // The one at the top of what's shown when the song is at `at`.
+    top: (at) => inks[best[Math.round(((SLICES - 1) * at + 0.5) / SLICES * (WIDE - 1))]],
   };
 }
 
@@ -276,10 +275,19 @@ function mouth() {
 
 const settled = (x) => 1 - (1 - x) ** 4;
 
-export function createGround(holder, calm) {
+/** `onTop` hears which colour is along the top edge whenever that changes, for the bar above it. */
+export function createGround(holder, calm, onTop) {
   let at = 0.5;
   let scene = null;
   let asked = 0;
+  let edge = null;
+
+  function lookUp() {
+    const ink = scene.top?.(at);
+    if (!ink || ink === edge) return;
+    edge = ink;
+    onTop(ink.rgb);
+  }
 
   /** Put a scene over the one before it. It starts nearly whole and is pulled wide. */
   function show(next) {
@@ -299,19 +307,20 @@ export function createGround(holder, calm) {
       pull();
     }
     next.look(next.slices, at);
+    lookUp();
     if (!old.length) return;
     next.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm.matches ? 700 : 260, easing: 'ease-out' });
     setTimeout(() => old.forEach((el) => el.remove()), 800);
   }
 
   return {
-    /** A cover, or null for our own. Gives back two of its inks, `main` and `top`, or nothing if another cover was asked for since. */
+    /** A cover, or null for our own. Gives back its main ink, or nothing if another cover was asked for since. */
     async cover(picture) {
       const mine = ++asked;
       const next = await hold(picture);
       if (mine !== asked) return null;
       show(next);
-      return { main: next.main, top: next.top };
+      return next.main;
     },
     /** The start page moves this one itself, with look(). */
     mouth() {
@@ -324,6 +333,7 @@ export function createGround(holder, calm) {
       if (x === at || !scene?.slices) return;
       at = x;
       scene.look(scene.slices, at);
+      lookUp();
     },
     /** Call after moving to another window: a canvas isn't shown there until it's drawn on again. One point is enough. */
     moved() {

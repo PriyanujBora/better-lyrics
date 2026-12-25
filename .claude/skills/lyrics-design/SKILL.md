@@ -37,7 +37,7 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 - **Never set `style.cssText` on glass.** Its filter is an inline style and would be wiped.
 - Only Chromium can bend. Elsewhere `.bent` is missing: check that the plain version looks right too.
 - Tight letter spacing cuts off last letters when text is painted with a background. `.w` has padding for that.
-- Rows are fixed before anyone sings (`lay()`), or a growing word pushes the next one to a new row.
+- Rows are fixed before anyone sings (`lay()`), or a growing word pushes the next one to a new row. The page works them out itself: Safari's own balancing goes by how long words were before they grew.
 - A canvas that moves to the floating window isn't shown until it's drawn on again (`ground.moved()`).
 - A new file has to be in every app's list. `page.test.js` checks that.
 

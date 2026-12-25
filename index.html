@@ -78,6 +78,7 @@
 
   /* Rows are fixed before anyone sings, so a growing word can't push another onto the next one. */
   .row { display: block; white-space: nowrap; }
+  .row.long { white-space: normal; }
   /* These begin where they'll end flush with the other side. */
   .right .row { width: var(--wide); max-width: 100%; margin-inline-start: auto; text-align: start; }
   .w { display: inline-block; }
@@ -377,7 +378,7 @@
   import { createEngine } from './engine.js';
   import { liquid } from './glass.js';
   import { createGround } from './ground.js';
-  import { makeWord, measure, pull, sing } from './hold.js';
+  import { breakRows, makeWord, measure, pull, sing } from './hold.js';
   import { parseLink } from './lib.js';
   import { createYouTube } from './youtube.js';
 
@@ -414,7 +415,11 @@
 
   const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   const clamp = (x) => Math.min(1, Math.max(0, x));
-  const ground = createGround($('bg'), calm);
+  /** The bar at the top of the window goes on where the cover stops. */
+  const ground = createGround($('bg'), calm, (rgb) => {
+    document.querySelector('meta[name=theme-color]').content = `rgb(${rgb})`;
+    if (app) tell({ command: 'colour', rgb });
+  });
 
   // ---------- building the lyrics ----------
 
@@ -529,28 +534,32 @@
 
   const partsOf = (line) => [...line.parts, ...line.backParts];
 
-  /** The words of a line, or of its background vocals, in the rows they're in now. */
-  function rowsOf(block) {
-    const rows = [];
-    let top = -Infinity;
-    for (const node of [...block.childNodes]) {
-      if (node.className === 'back') continue;
+  /** The words of a line, or of its background vocals, in the rows they'll need once they've been sung. `longer` says how much each will grow. */
+  function rowsOf(block, room, longer) {
+    const words = [];
+    let space = Infinity;
+    for (const node of block.childNodes) {
+      const last = words.at(-1);
       if (node.className === 'join') {
         const place = node.getBoundingClientRect();
-        if (place.top > top + place.height / 2) {
-          rows.push({ nodes: [], left: place.left });
-          top = place.top;
-        }
-        rows.at(-1).right = place.right;
-      }
-      rows.at(-1)?.nodes.push(node);
+        const apart = last?.nodes.length > 1;
+        // Between two words that are next to each other now, whichever way they're read.
+        if (apart && Math.abs(place.top - last.place.top) < place.height / 2) space = Math.min(space, Math.max(place.left - last.place.right, last.place.left - place.right));
+        words.push({ nodes: [node], place, apart, wide: place.width + (longer.get(node) ?? 0) });
+      } else if (node.className !== 'back') last?.nodes.push(node);
     }
-    return rows;
+    if (space === Infinity) space = words.length ? words[0].place.height / 5 : 0;
+    const gaps = words.map(({ apart }) => (apart ? space : 0));
+    return breakRows(words.map(({ wide }) => wide), gaps, room).map((row) => ({
+      nodes: row.flatMap((i) => words[i].nodes),
+      wide: row.reduce((sum, i, n) => sum + words[i].wide + (n ? gaps[i] : 0), 0),
+      long: words[row[0]].place.width > room - 1,
+    }));
   }
 
   /**
-   * Fix where rows break, from how long the words will be once they've been sung, and remember their sizes. Reading
-   * and writing take turns, so the page is laid out three times however long the song is.
+   * Fix where rows break, from how long the words will be once they've been sung, and remember their sizes. All the
+   * reading comes before all the writing, so the page is laid out twice however long the song is.
    */
   function lay() {
     const sungLines = lines.filter((line) => line.parts.length);
@@ -565,27 +574,24 @@
     // As it's written.
     for (const line of sungLines) partsOf(line).forEach(measure);
     const able = box.ownerDocument.fonts.check('700 40px Held');
-    const growing = able ? sungLines.filter((line) => line.growing.length) : [];
-    for (const line of growing) {
-      const style = getComputedStyle(line.el);
-      const room = parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      for (const part of line.growing) {
-        const word = part.el.parentNode;
-        part.extra = Math.min(part.longer * part.size, Math.max(0, room - word.getBoundingClientRect().width - 2) / word.getElementsByTagName('i').length);
-      }
-    }
 
     // As it will have been sung.
-    for (const line of growing) {
-      for (const part of line.growing) {
-        pull(part, Math.floor(part.extra / part.size * 100));
-        part.extra = part.hold * part.size / 100;
+    const rows = [];
+    for (const line of sungLines) {
+      const style = getComputedStyle(line.el);
+      const room = parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const longer = new Map();
+      for (const part of able ? line.growing : []) {
+        const word = part.el.parentNode;
+        const most = Math.max(0, room - word.getBoundingClientRect().width - 2) / word.getElementsByTagName('i').length;
+        part.extra = Math.floor(Math.min(part.longer, most / part.size) * 100) * part.size / 100;
+        longer.set(word, (longer.get(word) ?? 0) + part.extra);
       }
+      for (const block of [line.el, line.el.querySelector('.back')]) if (block) rows.push(...rowsOf(block, room, longer));
     }
-    const rows = growing.map((line) => [line.el, line.el.querySelector('.back')].filter(Boolean).flatMap(rowsOf));
-    for (const { nodes, left, right } of rows.flat()) {
-      const row = make('span', 'row');
-      row.style.setProperty('--wide', `${Math.ceil(right - left)}px`);
+    for (const { nodes, wide, long } of rows) {
+      const row = make('span', long ? 'row long' : 'row');
+      row.style.setProperty('--wide', `${Math.ceil(wide)}px`);
       nodes[0].before(row);
       row.append(...nodes);
     }
@@ -790,15 +796,13 @@
 
   let shownCover;
 
-  /** Hold the cover behind everything. Selected text and the bar at the top of the window get their colours from it. */
+  /** Hold the cover behind everything. Selected text gets its colour from it. */
   async function paint(image) {
-    const inks = await ground.cover(image);
-    if (!inks) return;
-    const { hue, chroma } = inks.main;
+    const main = await ground.cover(image);
+    if (!main) return;
+    const { hue, chroma } = main;
     box.style.setProperty('--pick', `oklch(.88 ${chroma.toFixed(3)} ${hue.toFixed(1)})`);
     box.style.setProperty('--pick-text', `oklch(.22 ${(chroma / 2).toFixed(3)} ${hue.toFixed(1)})`);
-    document.querySelector('meta[name=theme-color]').content = `rgb(${inks.top.rgb})`;
-    if (app) tell({ command: 'colour', rgb: inks.top.rgb });
   }
 
   /** Things that arrive open sideways, the way everything here gets longer. */

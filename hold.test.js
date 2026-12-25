@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { heldLetter, stretch } from './hold.js';
+import { breakRows, heldLetter, stretch } from './hold.js';
 
 /** "love" -> "lo~ve": a mark after the letter that's held. */
 const sung = (text, lang) => text.split(' ').map((word) => {
@@ -46,4 +46,15 @@ test('only what is really held gets longer, at the same rate in every song', () 
   near(stretch(420, 1), 0);
   near(stretch(1640, 4), 1.6);
   near(stretch(3000, 3) - stretch(2000, 3), 1.6);
+});
+
+test('words go on as few rows as fit, and those are even', () => {
+  const rows = (wide, room, gap = 10) => breakRows(wide, wide.map(() => gap), room).map((row) => row.map((i) => wide[i]));
+  assert.deepEqual(rows([40, 30, 50], 140), [[40, 30, 50]]); // Fits exactly.
+  assert.deepEqual(rows([40, 30, 50], 139), [[40, 30], [50]]);
+  assert.deepEqual(rows([30, 30, 30, 30, 30], 180), [[30, 30, 30], [30, 30]]); // Not four and one.
+  assert.deepEqual(rows([300, 40, 40], 200), [[300], [40, 40]]); // Longer than a row: alone on its own.
+  assert.deepEqual(rows([50, 50, 50, 50], 100, 0), [[50, 50], [50, 50]]); // Without spaces, like Japanese.
+  assert.deepEqual(rows([80], 100), [[80]]);
+  assert.deepEqual(rows([], 100), []);
 });
