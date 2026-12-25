@@ -182,8 +182,12 @@
   .mini #bar { display: block; height: 3px; transition: opacity .3s var(--glide); }
   .mini:hover #bar, .mini footer:has(:focus-visible) #bar { opacity: 0; }
   .mini:not(.native) #pop { display: none; }
-  .mini.native #panel { column-gap: 6px; }
-  .mini.native #buttons { gap: 0; }
+  /* Room for the Mac's wider letters too. */
+  .mini #panel { column-gap: 4px; }
+  .mini :is(#buttons, #timing) { gap: 0; }
+  .mini #buttons button { padding: 6px 4px; }
+  .mini #timing button { padding: 5px; }
+  .mini #offset { min-width: 3em; }
 
   /* ---- the website: the music plays in YouTube's player, next to the lyrics ---- */
   #web, #web [hidden] { display: none; }
@@ -1106,6 +1110,7 @@
       if (!link) {
         return problem(/spotify|music\.apple/i.test($('link').value)
           ? 'This page plays YouTube links. For Spotify and Apple Music, get the app: it follows them as they play.'
+          : /music\.youtube\.com\/(browse|channel)/i.test($('link').value) ? 'That link is for a whole album or artist. Open one of the songs and paste its link instead.'
           : 'Paste a link to a YouTube or YouTube Music song or playlist.');
       }
       $('link').value = '';
