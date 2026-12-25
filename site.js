@@ -2,7 +2,7 @@
 import { copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
 
 await mkdir('dist', { recursive: true });
-for (const name of ['index.html', 'engine.js', 'lib.js', 'youtube.js', 'icon.svg']) await copyFile(name, `dist/${name}`);
+for (const name of ['index.html', 'engine.js', 'lib.js', 'youtube.js', 'glass.js', 'meadow.js', 'icon.svg']) await copyFile(name, `dist/${name}`);
 await writeFile('dist/_headers', `/*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

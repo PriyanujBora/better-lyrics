@@ -29,7 +29,7 @@ $options = @(
     "/res:$lib\Microsoft.Web.WebView2.WinForms.dll,Microsoft.Web.WebView2.WinForms.dll",
     "/res:$kit\$version\runtimes\win-x64\native\WebView2Loader.dll,WebView2Loader.dll"
 )
-foreach ($name in 'index.html', 'engine.js', 'lib.js', 'youtube.js', 'icon.svg') { $options += "/res:$root\$name,$name" }
+foreach ($name in 'index.html', 'engine.js', 'lib.js', 'youtube.js', 'glass.js', 'icon.svg') { $options += "/res:$root\$name,$name" }
 
 New-Item -ItemType Directory -Force $out | Out-Null
 & "$net\csc.exe" $options "$PSScriptRoot\Lyrics.cs"

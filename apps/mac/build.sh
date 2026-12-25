@@ -26,7 +26,7 @@ wait
 lipo -create "$build/arm64" "$build/x86_64" -output "$app/Contents/MacOS/Lyrics"
 cp "$here/Info.plist" "$app/Contents/"
 cp "$here/app.icns" "$app/Contents/Resources/"
-for file in index.html engine.js lib.js youtube.js icon.svg; do cp "$root/$file" "$app/Contents/Resources/page/"; done
+for file in index.html engine.js lib.js youtube.js glass.js icon.svg; do cp "$root/$file" "$app/Contents/Resources/page/"; done
 
 # Signed without a paid Apple account, so macOS asks before opening it the first time.
 codesign --force --sign - "$app/Contents/Frameworks/MediaRemoteAdapter.framework"

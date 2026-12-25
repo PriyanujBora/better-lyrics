@@ -12,6 +12,8 @@ All three show the same page. What differs is where the song and its position co
 | `index.html` | The page: layout, animation, controls |
 | `engine.js` | Finds the lyrics and keeps track of the song |
 | `lib.js` | The logic behind that, with tests in `lib.test.js` |
+| `glass.js` | The liquid glass: how it bends light, and the player's pane |
+| `meadow.js` | The scene on the website's start page |
 | `youtube.js` | The website's player |
 | `apps/windows` | The Windows app |
 | `apps/mac` | The Mac app |
