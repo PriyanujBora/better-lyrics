@@ -17,6 +17,7 @@ All three show the same page. What differs is where the song and its position co
 | `glass.js` | The liquid glass: how it bends light |
 | `front.js` | The website's start page |
 | `held.woff2`, `font` | The typeface, and the script that makes it |
+| `.claude/skills/lyrics-design` | How it should look and why. `design.test.js` checks what it can |
 | `youtube.js` | The website's player |
 | `apps/windows` | The Windows app |
 | `apps/mac` | The Mac app |

@@ -45,4 +45,4 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 
 Look at it with: a bright, a dark and a grey cover, and none; a duet; lyrics without word times, without any times, and none at all; Hindi, Japanese and Arabic; 320 px, a phone, a short window and the floating one; reduced motion; the typeface missing. Keep every frame under 20 ms at 2880 by 1620.
 
-When someone corrects the design, add the rule and its reason here, and a test if a machine can see it.
+`npm test` checks what a machine can see (`design.test.js`): one typeface, no stray colours, blur, shadows or borders, nothing that fades in while it moves. When someone corrects the design, add the rule and its reason here, and to that test if a machine can see it.
