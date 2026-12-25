@@ -1,15 +1,8 @@
 // Liquid glass. A pane is flat in the middle and rounds off at its rim, and the rim bends what's behind it
 // the way real glass does (Snell's law, at 1.5 like window glass).
 
-/** How far light is thrown sideways, `x` going from 0 at the edge to 1 where the pane is flat. For shaders... */
-export const BEND = `
-  float bend(float x) {
-    float i = 1. - clamp(x, .012, 1.), i3 = i * i * i, steep = atan(i3 / pow(1. - i3 * i, .75));
-    return sin(steep - asin(sin(steep) / 1.5));
-  }`;
-
-/** ...and the same here. */
-export function bend(x) {
+/** How far light is thrown sideways, `x` going from 0 at the edge to 1 where the pane is flat. */
+function bend(x) {
   const i = 1 - Math.min(1, Math.max(0.012, x));
   const steep = Math.atan(i ** 3 / (1 - i ** 4) ** 0.75);
   return Math.sin(steep - Math.asin(Math.sin(steep) / 1.5));
@@ -66,11 +59,18 @@ function drawMap(width, height, radius, rim, depth, most) {
   return canvas.toDataURL();
 }
 
+const SPLIT = 0.06; // Glass bends blue a little more than red, which gives its edge a thin rainbow.
+const only = (row) => [0, 1, 2].map((i) => (i === row ? `${[0, 1, 2].map((j) => +(i === j)).join(' ')} 0 0` : '0 0 0 0 0')).join(' ') + ' 0 0 0 1 0';
+
 let count = 0;
 
-/** Make `el` a pane of glass, now and at whatever size it becomes. */
-export function liquid(el, { radius, rim, depth, frost }) {
+/**
+ * Make `el` a pane of glass, now and at whatever size it becomes. `cut` gets its height and says how it's cut:
+ * how round its corners are, how wide its rim is, how far that throws the light, and how frosted it is.
+ */
+export function liquid(el, cut) {
   if (!canBend()) return;
+  el.classList.add('bent');
   const svg = node('svg', { width: 0, height: 0, 'aria-hidden': true, style: 'position:absolute' });
   el.append(svg);
   let shape = '';
@@ -78,6 +78,7 @@ export function liquid(el, { radius, rim, depth, frost }) {
     const width = el.offsetWidth, height = el.offsetHeight;
     if (!width || !height || shape === `${width} ${height}`) return;
     shape = `${width} ${height}`;
+    const { radius, rim, depth, frost } = cut(height);
     const most = depth * 0.75; // The rim never throws light further than this.
     const all = { x: 0, y: 0, width, height };
     const id = `glass-${++count}`; // A new name, because browsers remember what a filter looked like.
@@ -85,7 +86,12 @@ export function liquid(el, { radius, rim, depth, frost }) {
     filter.append(
       node('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: frost, result: 'soft' }),
       node('feImage', { ...all, href: drawMap(width, height, radius, rim, depth, most), preserveAspectRatio: 'none', result: 'map' }),
-      node('feDisplacementMap', { in: 'soft', in2: 'map', scale: most * 2, xChannelSelector: 'R', yChannelSelector: 'G' }),
+      ...['red', 'green', 'blue'].flatMap((colour, i) => [
+        node('feDisplacementMap', { in: 'soft', in2: 'map', scale: most * 2 * (1 + SPLIT * (i - 1)), xChannelSelector: 'R', yChannelSelector: 'G' }),
+        node('feColorMatrix', { values: only(i), result: colour }),
+      ]),
+      node('feBlend', { in: 'red', in2: 'green', mode: 'screen', result: 'both' }),
+      node('feBlend', { in: 'both', in2: 'blue', mode: 'screen' }),
     );
     svg.replaceChildren(filter);
     el.style.backdropFilter = `url(#${id})`;

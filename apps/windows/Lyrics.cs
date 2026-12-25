@@ -70,7 +70,7 @@ static class Packed
 class LyricsWindow : Form
 {
     const string Home = "https://lyrics.example/"; // Never leaves the app: every request is answered from the packed files.
-    static readonly Color Dark = Color.FromArgb(0x17, 0x19, 0x1f);
+    static readonly Color Dark = Color.FromArgb(0x23, 0x04, 0x0f); // Like the page before it knows the song.
 
     readonly WebView2 view = new WebView2();
     readonly MediaReader reader;
@@ -117,6 +117,14 @@ class LyricsWindow : Form
         base.OnHandleCreated(e);
         var on = 1;
         DwmSetWindowAttribute(Handle, 20, ref on, 4); // A dark title bar.
+        TitleBar(Dark);
+    }
+
+    /// <summary>Windows 11 can give the title bar any colour. Windows 10 ignores this and keeps it dark.</summary>
+    void TitleBar(Color colour)
+    {
+        var number = ColorTranslator.ToWin32(colour);
+        DwmSetWindowAttribute(Handle, 35, ref number, 4);
     }
 
     /// <summary>Do something on the window's own thread.</summary>
@@ -184,7 +192,7 @@ class LyricsWindow : Form
     {
         var name = new Uri(args.Request.Uri).AbsolutePath.Trim('/');
         if (name == "") name = "index.html";
-        var type = name.EndsWith(".html") ? "text/html; charset=utf-8" : name.EndsWith(".js") ? "text/javascript; charset=utf-8" : name.EndsWith(".svg") ? "image/svg+xml" : null;
+        var type = name.EndsWith(".html") ? "text/html; charset=utf-8" : name.EndsWith(".js") ? "text/javascript; charset=utf-8" : name.EndsWith(".svg") ? "image/svg+xml" : name.EndsWith(".woff2") ? "font/woff2" : null;
         var data = type == null ? null : Packed.Read(name);
         args.Response = data == null
             ? view.CoreWebView2.Environment.CreateWebResourceResponse(null, 404, "Not Found", "")
@@ -198,6 +206,11 @@ class LyricsWindow : Form
         var command = order["command"] as string;
         if (command == "ready") reader.Repeat();
         else if (command == "float") Float((bool)order["on"]);
+        else if (command == "colour")
+        {
+            var rgb = ((System.Collections.ArrayList)order["rgb"]).Cast<object>().Select(x => Convert.ToInt32(x)).ToArray();
+            TitleBar(Color.FromArgb(rgb[0], rgb[1], rgb[2]));
+        }
         else reader.Control(command, order["app"] as string, order["title"] as string, Convert.ToInt64(order["ms"]));
     }
 

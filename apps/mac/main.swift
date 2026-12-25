@@ -4,7 +4,7 @@ import WebKit
 
 /// Answers the page's requests from the files inside the app, so it never needs a server.
 final class PackedFiles: NSObject, WKURLSchemeHandler {
-    static let types = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "svg": "image/svg+xml"]
+    static let types = ["html": "text/html; charset=utf-8", "js": "text/javascript; charset=utf-8", "svg": "image/svg+xml", "woff2": "font/woff2"]
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return }
@@ -169,7 +169,7 @@ final class MediaReader {
 }
 
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
-    private let dark = NSColor(srgbRed: 0x17 / 255, green: 0x19 / 255, blue: 0x1f / 255, alpha: 1)
+    private let dark = NSColor(srgbRed: 0x23 / 255, green: 0x04 / 255, blue: 0x0f / 255, alpha: 1) // Like the page before it knows the song.
     private let home = URL(string: "lyrics://app/")!
     private var window: NSWindow!
     private var view: WKWebView!
@@ -211,6 +211,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
         switch command {
         case "ready": reader.again()
         case "float": float(order["on"] as? Bool ?? false)
+        case "colour": // The title bar is see-through, so this is what it looks like.
+            guard let rgb = (order["rgb"] as? [NSNumber])?.map({ CGFloat($0.doubleValue) / 255 }), rgb.count == 3 else { return }
+            window.backgroundColor = NSColor(srgbRed: rgb[0], green: rgb[1], blue: rgb[2], alpha: 1)
         default: reader.control(command, title: order["title"] as? String ?? "", ms: (order["ms"] as? NSNumber)?.doubleValue ?? 0)
         }
     }

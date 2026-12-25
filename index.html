@@ -4,359 +4,348 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lyrics</title>
-<meta name="description" content="Synced, word-by-word lyrics for the music you're playing.">
+<meta name="description" content="Every word as long as it’s sung: synced lyrics for the music you’re playing.">
+<meta name="theme-color" content="#470a1e">
 <link rel="icon" href="icon.svg">
+<link rel="preload" href="held.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  /* How bright words are before they're sung. Declared like this so it can fade. */
-  @property --dim { syntax: '<number>'; inherits: true; initial-value: .4; }
-  /* The progress line's height and its circle's radius. */
-  @property --h { syntax: '<length>'; inherits: true; initial-value: 4px; }
-  @property --r { syntax: '<length>'; inherits: true; initial-value: 2px; }
-  :root { color-scheme: dark; --glide: cubic-bezier(.25, .1, .2, 1); }
+  /* Why things look the way they do is written down in .claude/skills/lyrics-design. Read it before changing them. */
+  @font-face { font-family: Held; src: url(held.woff2); font-weight: 100 900; font-display: block; }
+  /* What can move: how far a letter is held, how bright words are before they're sung, and the progress line. */
+  @property --h { syntax: '<number>'; inherits: true; initial-value: 0; }
+  @property --dim { syntax: '<number>'; inherits: true; initial-value: .46; }
+  @property --thick { syntax: '<length>'; inherits: true; initial-value: 4px; }
+  @property --knob { syntax: '<length>'; inherits: true; initial-value: 2px; }
+  :root { color-scheme: dark; --side: clamp(20px, 6.2vw, 104px); --pull: cubic-bezier(.2, .85, .25, 1); }
   * { box-sizing: border-box; }
-  html { background: #17191f; }
-  body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); color: #fff; font: 15px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
-  /* The title and the lyrics share the large-size cut of the typeface; small labels use the text cut. */
-  h1, main { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
-  button { font: inherit; color: inherit; background: none; border: 0; padding: 6px; border-radius: 8px; cursor: pointer; display: inline-grid; place-items: center; }
-  button:hover { background: rgb(255 255 255 / .14); }
-  button:active { transform: scale(.92); }
-  button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-  /* One family of icons: solid shapes get their round corners from a matching outline. */
-  svg { width: 24px; height: 24px; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
-  svg .solid { fill: currentColor; stroke-width: 2.6; }
+  html { background: #23040f; }
+  body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); color: #fff; font: 600 15px/1.4 Held, "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; }
+  button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-grid; place-items: center; }
+  :is(button, a, summary):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  a { color: inherit; }
+  svg { width: 24px; height: 24px; display: block; fill: currentColor; }
+  i { font-style: normal; font-variation-settings: 'HOLD' var(--h); }
 
-  /* ---- background: the cover, blurred, drifting slowly ---- */
+  /* ---- behind everything: the cover, held (ground.js) ---- */
   #bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
-  .scene, .scene::after, .scene i { position: absolute; inset: 0; }
-  .scene::after { content: ''; background: rgb(0 0 0 / var(--shade, .4)); }
-  /* A trace of grain, so the soft colours don't show stripes. */
-  #bg::after { content: ''; position: absolute; inset: 0; z-index: 1; opacity: .025; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1 0 0 0 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
-  .scene i { background: var(--art) center / 100% 100%; will-change: transform; }
-  /* A square wider than the window's diagonal, so no corner is uncovered as it turns. */
-  .scene i:nth-child(1) { inset: auto; top: 50%; left: 50%; width: 150vmax; height: 150vmax; margin: -75vmax; animation: turn 110s linear infinite; }
-  .scene i:nth-child(2) { inset: -10% 25% 10% -35%; -webkit-mask: radial-gradient(closest-side, #000 30%, transparent); mask: radial-gradient(closest-side, #000 30%, transparent); animation: driftA 34s ease-in-out infinite alternate; }
-  .scene i:nth-child(3) { inset: 15% -35% -30% 20%; -webkit-mask: radial-gradient(closest-side, #000 30%, transparent); mask: radial-gradient(closest-side, #000 30%, transparent); animation: driftB 41s ease-in-out infinite alternate; }
-  @keyframes turn { to { transform: rotate(1turn); } }
-  @keyframes driftA { from { transform: rotate(20deg); } to { transform: translate(30%, 22%) rotate(150deg) scale(1.25); } }
-  @keyframes driftB { from { transform: rotate(200deg) scale(1.2); } to { transform: translate(-32%, -26%) rotate(80deg); } }
+  #bg > * { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 0 0; }
+  canvas { will-change: transform; }
+
+  /* ---- glass: only what can be pressed. glass.js makes it bend what's behind it where the browser can ---- */
+  .glass { background: rgb(0 0 0 / .2); -webkit-backdrop-filter: blur(10px) saturate(1.25); backdrop-filter: blur(10px) saturate(1.25); box-shadow: 0 8px 30px rgb(0 0 0 / .16), inset 0 1px 14px rgb(255 255 255 / .07); }
+  /* Light from the upper left, along the edge. */
+  .glass::before { content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: linear-gradient(165deg, rgb(255 255 255 / .66), rgb(255 255 255 / .16) 34%, rgb(255 255 255 / .1) 62%, rgb(255 255 255 / .44)); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 
   /* ---- song ---- */
-  header { grid-area: 1 / 1; display: flex; align-items: center; gap: 14px; padding: 18px max(24px, calc(50% - 380px)) 10px; min-width: 0; }
-  #cover { flex: none; width: 56px; height: 56px; border-radius: 8px; background: rgb(255 255 255 / .12) center / cover; box-shadow: 0 4px 16px rgb(0 0 0 / .3); transition: transform .6s var(--glide); }
-  .paused #cover { transform: scale(.92); }
+  header { grid-area: 1 / 1; display: flex; align-items: center; gap: 16px; padding: 24px var(--side) 12px; min-width: 0; }
+  /* The line on the cover is where the song is, and the slice of the cover that fills the window. */
+  #cover { position: relative; flex: none; width: 56px; height: 56px; background: center / cover; }
+  #cover::after { content: ''; position: absolute; inset: -5px auto -5px calc(var(--at, 0) * 100% - 1px); width: 2px; background: #fff; }
+  .bare #cover { display: none; }
   #names { min-width: 0; }
   h1, #artist { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  h1 { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; padding-bottom: .1em; margin-bottom: -.1em; }
-  #artist { font-size: 14px; font-weight: 400; opacity: .72; }
+  h1 { font-size: 19px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; }
+  #artist { font-size: 15px; line-height: 1.35; opacity: .74; }
 
   /* ---- lyrics ---- */
   /* --top grows as lines scroll away, so the first line of a song isn't faded. */
-  main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 60%, rgb(0 0 0 / .6) calc(100% - 118px), rgb(0 0 0 / .42) calc(100% - 60px), transparent); grid-area: 2 / 1 / -1; position: relative; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 14px 24px 0; scrollbar-width: none; -webkit-mask: var(--fade); mask: var(--fade); }
+  main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 60%, rgb(0 0 0 / .62) calc(100% - 112px), rgb(0 0 0 / .4) calc(100% - 52px), transparent); grid-area: 2 / 1 / -1; container-type: inline-size; position: relative; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 14px var(--side) 0; scrollbar-width: none; -webkit-mask: var(--fade); mask: var(--fade); }
   main::after { content: ''; display: block; height: 80vh; }
   main.still::after { height: 140px; }
-  main p { max-width: 760px; margin: 0 auto .62em; font-size: clamp(22px, 7vw, 32px); line-height: 1.22; font-weight: 700; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; }
-  main.still p { font-size: 18px; font-weight: 500; line-height: 1.4; letter-spacing: 0; margin-bottom: .4em; min-height: 1em; }
-  main.note p { opacity: .75; animation: appear .5s .5s var(--glide) backwards; }
+  main p { margin: 0 0 .42em; font-size: clamp(26px, 5cqi, 66px); line-height: 1.1; font-weight: 700; letter-spacing: -.024em; text-wrap: balance; overflow-wrap: anywhere; }
+  /* Scripts that need room above and below their letters. */
+  main.tall p { line-height: 1.36; }
+  main.still p { max-width: 36em; font-size: clamp(18px, 2.5cqi, 27px); font-weight: 600; line-height: 1.42; letter-spacing: -.012em; min-height: 1em; }
+  main.note p { max-width: none; font-size: clamp(26px, 5cqi, 66px); font-weight: 700; line-height: 1.1; letter-spacing: -.024em; animation: appear .4s .4s ease-out backwards; }
+  main.note i { animation: wait 16s .9s cubic-bezier(.3, .5, .5, 1) forwards; }
   @keyframes appear { from { opacity: 0; } }
+  @keyframes wait { to { --h: 700; } }
 
   /* Waiting lines are dim because their words are; only finished lines fade as a whole.
      That way a line never changes brightness at the moment it becomes current. */
-  main:not(.still) p { contain: layout style; transform: scale(.97); transform-origin: left center; filter: blur(var(--blur, 1.8px)); transition: opacity .7s var(--glide), filter .7s var(--glide), transform .7s var(--glide), color .35s ease-out, --dim .3s ease-out; }
-  main:not(.still) p.near { will-change: transform, filter, opacity, translate; }
-  main:not(.still) p.now { transform: none; }
-  main:not(.still) p.past { opacity: .34; }
-  main:hover p { --blur: 0 !important; }
-  main:not(.still) p { cursor: pointer; }
+  main:not(.still) p { contain: layout style; cursor: pointer; transition: opacity .6s ease-out, color .35s ease-out, --dim .25s ease-out; }
+  main:not(.still) p.near { will-change: opacity, translate; }
+  main:not(.still) p.past { opacity: .44; }
   /* Pointing at a line just brightens its words a little. */
-  main:not(.still) p:not(.now):hover { --dim: .62; }
-  main:not(.still) p.past:hover { opacity: .58; }
+  main:not(.still) p:not(.now):hover { --dim: .7; }
+  main:not(.still) p.past:hover { opacity: .68; }
   .flat { color: rgb(255 255 255 / var(--dim)); }
   .flat.now, .flat.past { color: #fff; }
   /* With two singers, each has a side. */
   .duet p { padding-right: 12%; }
-  main.duet p.right { padding: 0 0 0 12%; text-align: end; transform-origin: right center; }
-  main p.rtl { --way: 270deg; transform-origin: right center; }
-  main.duet p.rtl.right { transform-origin: left center; }
+  main.duet p.right { padding: 0 0 0 12%; text-align: end; }
+  main p.rtl { --way: 270deg; }
 
-  .w, .w b { display: inline-block; font-weight: inherit; }
+  /* Rows are fixed before anyone sings, so a growing word can't push another onto the next one. */
+  .row { display: block; white-space: nowrap; }
+  /* These begin where they'll end flush with the other side. */
+  .right .row { width: var(--wide); max-width: 100%; margin-inline-start: auto; text-align: start; }
+  .w { display: inline-block; }
   /* The pieces of one word stay together, unless the word is longer than a whole row. */
-  .join, .w { max-width: 100%; }
-  .join { display: inline-block; }
+  .join { display: inline-block; max-width: 100%; }
+  .w { max-width: calc(100% + .16em); }
   .echo { font-size: .8em; }
-  /* Background vocals: a smaller row that unfolds while its line is sung. */
-  .back { display: none; font-size: .7em; line-height: 1.3; padding-top: .16em; }
-  .open .back { display: block; animation: unfold .55s .1s var(--glide) backwards; transition: opacity .25s; }
+  /* Background vocals: a smaller row that opens while its line is sung. */
+  .back { display: none; font-size: .62em; line-height: 1.25; padding-top: .18em; }
+  .measuring .back { display: block; }
+  .open .back { display: block; animation: open .7s .1s var(--pull) backwards; transition: opacity .25s; }
   .over .back { opacity: 0; }
-  .first .back { padding: 0 0 .16em; }
-  @keyframes unfold { from { opacity: 0; transform: translateY(-.5em); } }
-  /* --x: how far the light has travelled into this word or letter. --soft: the width of its edge.
+  .first .back { padding: 0 0 .18em; }
+  @keyframes open { from { clip-path: inset(-.3em 100% -.3em 0); } to { clip-path: inset(-.3em 0 -.3em 0); } }
+  /* --x: how far the light has travelled into this word. Its edge is half an em wide.
      Only the lines being sung (.live) follow it; the rest are simply lit (.done) or not. */
-  .fill { --edge: calc(var(--soft, 0px) * -1); color: transparent; background: linear-gradient(var(--way, 90deg), #fff var(--edge), rgb(255 255 255 / var(--dim)) calc(var(--edge) + var(--soft, 0px))) text; padding-block: .14em; margin-block: -.14em; }
-  .live .fill { --edge: var(--x, calc(var(--soft, 0px) * -1)); }
-  .done .fill { --edge: 100%; }
-  .w { transition: transform .9s var(--glide); }
-  .now .w { will-change: transform; transition-duration: .55s; }
-  .now .w.on { transform: translateY(-.055em); }
-  .live .held b { transform: translateY(calc(var(--swell, 0) * -.05em)) scale(calc(1 + var(--swell, 0) * .085)); text-shadow: 0 0 .4em rgb(255 255 255 / calc(var(--glow, 0) * .5)); }
-  .now .held b { will-change: transform; }
+  /* Tight spacing pulls a word's box in from its last letter, and the light only falls inside the box: hence the room around it. */
+  .w { --edge: -.5em; color: transparent; background: linear-gradient(var(--way, 90deg), #fff var(--edge), rgb(255 255 255 / var(--dim)) calc(var(--edge) + .5em)) text; padding: .2em .08em; margin: -.2em -.08em; }
+  .live .w { --edge: var(--x, -.5em); }
+  .done .w { --edge: 100%; }
 
   /* Selected text: a light tint of the cover with dark text, set in paint(). */
-  main ::selection { background: var(--pick, #d5d9e6); color: var(--pick-text, #14161d); -webkit-text-fill-color: var(--pick-text, #14161d); text-shadow: none; }
-  main:not(.still) p.picked { opacity: 1; filter: none; }
+  main ::selection { background: var(--pick, #d5d9e6); color: var(--pick-text, #14161d); -webkit-text-fill-color: var(--pick-text, #14161d); }
+  main:not(.still) p.picked { opacity: 1; }
   /* Words flow as plain text while selected, so the highlight is one even strip. */
-  .picked .join, .picked .w, .picked .w b { display: inline; }
+  .picked .join, .picked .w { display: inline; }
   header, footer { user-select: none; }
 
-  /* Parts with no singing: a note that breathes, and fills with light until the singing starts.
+  /* Parts with no singing: two notes on a beam as long as the wait. It closes until the singing starts.
      Long ones stay in the list so you can jump to them; short ones only take up room while they last. */
-  main:not(.still) p.rest { display: none; height: 1.22em; align-items: center; user-select: none; }
-  main:not(.still) p.rest.open, main:not(.still) p.rest.music { display: flex; }
-  main.duet p.rest.right { justify-content: flex-end; }
-  .note { position: relative; width: .95em; height: .95em; margin: 0 -.1em; }
-  .now .note { will-change: transform, opacity; }
-  .note svg { position: absolute; width: 100%; height: 100%; stroke-width: 2.3; color: #fff; }
-  .note .unlit { opacity: var(--dim); }
-  .note .lit { opacity: 0; transition: opacity .6s var(--glide); --fill: linear-gradient(90deg, #000 calc(var(--sung, 0) * 150% - 50%), transparent calc(var(--sung, 0) * 150%)); -webkit-mask: var(--fill); mask: var(--fill); }
-  .now .note .lit { opacity: 1; }
+  main:not(.still) p.rest { display: none; height: 1.1em; user-select: none; }
+  main:not(.still) p.rest.open, main:not(.still) p.rest.music { display: block; }
+  .rest svg { width: 1em; height: 1em; overflow: visible; opacity: var(--dim); transition: opacity .4s ease-out; }
+  .rest.now svg, .rest.past svg { opacity: 1; }
+  .rest.right svg { margin-inline-start: auto; }
 
   /* ---- player ---- */
-  /* A pane of glass that the lyrics pass under. glass.js makes its rim bend them where the browser can. */
-  footer { grid-area: 3 / 1; position: relative; z-index: 1; padding: 0 max(16px, calc(50% - 402px)) 16px; pointer-events: none; }
-  #panel { position: relative; padding: 10px 22px 8px; border-radius: 30px; pointer-events: auto; background: rgb(0 0 0 / .24); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); box-shadow: 0 6px 28px rgb(0 0 0 / .2), inset 0 1px 12px rgb(255 255 255 / .07); }
-  /* Light from the upper left: a hairline along the edge, with a soft gleam inside it. */
-  #panel::before { content: ''; position: absolute; inset: 0; padding: 1px; border-radius: inherit; pointer-events: none; background: linear-gradient(165deg, rgb(255 255 255 / .62), rgb(255 255 255 / .16) 32%, rgb(255 255 255 / .1) 62%, rgb(255 255 255 / .42)); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
-  #panel { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px 12px; font-size: 13px; }
-  #time, #offset { font-variant-numeric: tabular-nums; opacity: .8; white-space: nowrap; }
-  #buttons { display: flex; align-items: center; gap: 10px; }
-  #panel button { border-radius: 50%; transition: background .2s, transform .25s var(--glide); }
-  #buttons button { padding: 8px; }
-  #buttons svg { width: 27px; height: 27px; }
-  #buttons svg, #buttons g { transition: transform .3s var(--glide), opacity .2s; }
-  #next:active svg { transform: translateX(3px); }
-  #previous:active svg { transform: translateX(-3px); }
-  #toggle svg { width: 32px; height: 32px; }
-  #toggle g { transform-origin: center; }
-  #toggle .pause, #toggle.playing .play { opacity: 0; transform: scale(.6); }
-  #toggle.playing .pause { opacity: 1; transform: none; }
-  #timing { justify-self: end; display: flex; align-items: center; gap: 2px; }
+  footer { grid-area: 3 / 1; container-type: inline-size; position: relative; z-index: 1; padding: 0 var(--side) 24px; pointer-events: none; }
+  #panel { position: relative; pointer-events: auto; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: 2px 14px; min-height: 64px; padding: 0 14px 0 12px; border-radius: 32px; font-size: 14px; }
+  #clock { display: contents; }
+  #panel > * { grid-row: 1; }
+  #time { grid-area: 1 / 2; }
+  #seek { grid-column: 3; }
+  #length { grid-area: 1 / 4; }
+  #timing { grid-column: 5; }
+  #time, #length, #offset { font-feature-settings: 'tnum'; white-space: nowrap; }
+  #buttons, #timing { display: flex; align-items: center; }
+  #panel button { width: 40px; height: 40px; border-radius: 20px; transition: background .15s; }
+  #panel button:hover { background: rgb(255 255 255 / .14); }
+  #panel button:active { background: rgb(255 255 255 / .24); }
+  #toggle svg { width: 30px; height: 30px; }
+  /* One opens as the other closes. */
+  #toggle :is(.play, .pause) { transform-origin: center; transition: transform .28s var(--pull); }
+  #toggle .pause, #toggle.playing .play { transform: scaleX(0); }
+  #toggle.playing .pause { transform: none; }
   #offset { min-width: 3.4em; text-align: center; }
-  #timing svg { width: 18px; height: 18px; }
+  #timing svg { width: 20px; height: 20px; }
   /* The line and its circle are painted together as one shape, so they can't drift apart or differ in colour.
      The slider is 6px wider on each side so the circle's middle travels the exact length of the line. */
   #seek {
-    --x: calc(6px + (100% - 12px) * var(--at, 0)); --cap: calc(var(--h) / 2); --rest: rgb(255 255 255 / .22);
-    grid-column: 1 / -1; appearance: none; width: calc(100% + 12px); height: 18px; margin: 0 -6px; cursor: pointer;
+    --x: calc(6px + (100% - 12px) * var(--at, 0)); --cap: calc(var(--thick) / 2); --rest: rgb(255 255 255 / .26);
+    appearance: none; width: calc(100% + 12px); height: 28px; margin: 0 -6px; cursor: pointer;
     background:
-      radial-gradient(circle at var(--x) 50%, #fff calc(var(--r) - .3px), transparent calc(var(--r) + .3px)),
+      radial-gradient(circle at var(--x) 50%, #fff calc(var(--knob) - .3px), transparent calc(var(--knob) + .3px)),
       radial-gradient(circle at 6px 50%, #fff calc(var(--cap) - .3px), transparent calc(var(--cap) + .3px)),
-      linear-gradient(#fff, #fff) 6px 50% / calc((100% - 12px) * var(--at, 0)) var(--h) no-repeat,
-      linear-gradient(var(--rest), var(--rest)) 6px 50% / calc(100% - 12px) var(--h) no-repeat,
+      linear-gradient(#fff, #fff) 6px 50% / calc((100% - 12px) * var(--at, 0)) var(--thick) no-repeat,
+      linear-gradient(var(--rest), var(--rest)) 6px 50% / calc(100% - 12px) var(--thick) no-repeat,
       radial-gradient(circle at 0 50%, var(--rest) calc(var(--cap) - .3px), transparent calc(var(--cap) + .3px)) 100% 50% / 6px 100% no-repeat;
-    transition: --h .25s var(--glide), --r .25s var(--glide);
+    transition: --thick .2s var(--pull), --knob .2s var(--pull);
   }
-  #seek::-webkit-slider-runnable-track { height: 18px; }
-  #seek::-webkit-slider-thumb { appearance: none; width: 12px; height: 18px; opacity: 0; }
-  #seek::-moz-range-track { height: 18px; background: none; }
-  #seek::-moz-range-thumb { width: 12px; height: 18px; border: 0; opacity: 0; }
-  #seek:hover, #seek:active, #seek:focus-visible { --h: 6px; --r: 6px; }
-  #seek:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 4px; }
-  #bar { display: none; position: absolute; inset: auto 0 0; height: 4px; background: rgb(255 255 255 / .18); }
-  #fill { height: 100%; background: rgb(255 255 255 / .85); transform-origin: left; transform: scaleX(0); }
-  #away { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
-  #away button { background: rgb(255 255 255 / .14); padding: 8px 16px; }
+  #seek::-webkit-slider-runnable-track { height: 28px; }
+  #seek::-webkit-slider-thumb { appearance: none; width: 12px; height: 28px; opacity: 0; }
+  #seek::-moz-range-track { height: 28px; background: none; }
+  #seek::-moz-range-thumb { width: 12px; height: 28px; border: 0; opacity: 0; }
+  #seek:hover, #seek:active, #seek:focus-visible { --thick: 6px; --knob: 6px; }
+  #seek:focus-visible { outline: 2px solid #fff; outline-offset: 0; border-radius: 14px; }
+  /* No room for one row: the line gets its own. */
+  @container (max-width: 639px) {
+    #panel { grid-template-columns: 1fr auto 1fr; padding: 8px 18px 6px; border-radius: 30px; gap: 0 10px; }
+    #seek { grid-area: 1 / 1 / auto / -1; height: 24px; }
+    #clock { display: block; grid-area: 2 / 1; }
+    #length::before { content: '/ '; }
+    #buttons { grid-area: 2 / 2; }
+    #timing { grid-area: 2 / 3; justify-self: end; }
+  }
+  @container (max-width: 419px) {
+    #length { display: none; }
+    #panel { padding-inline: 14px; column-gap: 4px; }
+    #offset { min-width: 2.9em; }
+  }
+  #bar { display: none; position: absolute; inset: auto 0 0; height: 4px; background: rgb(255 255 255 / .22); }
+  #fill { height: 100%; background: #fff; transform-origin: left; transform: scaleX(0); }
+  #away { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; font-size: 17px; }
+  .pill { position: relative; height: 44px; padding: 0 20px; border-radius: 22px; white-space: nowrap; }
+  .pill:hover { background-color: rgb(255 255 255 / .12); }
 
   /* ---- the small always-on-top window ---- */
-  .mini { grid-template-rows: auto 1fr; }
-  .mini header { gap: 10px; padding: 10px 14px 6px; }
-  .mini #cover { width: 38px; height: 38px; border-radius: 6px; }
-  .mini h1 { font-size: 15.5px; }
-  .mini #artist { font-size: 12.5px; }
-  .mini main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 74%, transparent); padding: 12px 14px 0; }
+  .mini { grid-template-rows: auto 1fr; --side: 16px; }
+  .mini header { gap: 12px; padding: 14px var(--side) 6px; }
+  .mini #cover { width: 38px; height: 38px; }
+  .mini h1 { font-size: 15px; }
+  .mini #artist { font-size: 13px; }
+  .mini main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 74%, transparent); padding-top: 10px; }
   .mini:hover main, .mini:has(footer :focus-visible) main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 46%, rgb(0 0 0 / .5) 70%, rgb(0 0 0 / .4)); }
-  .mini main p { font-size: clamp(17px, 6.2vw, 40px); }
-  .mini main.still p { font-size: 15px; }
-  .mini footer { position: absolute; inset: auto 0 0; padding: 26px 8px 8px; }
-  .mini #panel { padding: 6px 14px 4px; border-radius: 22px; background: rgb(0 0 0 / .34); opacity: 0; transform: translateY(6px); transition: opacity .3s var(--glide), transform .3s var(--glide); }
-  .mini:hover #panel, .mini footer:has(:focus-visible) #panel { opacity: 1; transform: none; }
-  .mini #bar { display: block; height: 3px; transition: opacity .3s var(--glide); }
+  .mini main:not(.still) p, .mini main.note p { font-size: clamp(20px, 6.4cqi, 44px); }
+  .mini main.still:not(.note) p { font-size: 15px; }
+  .mini footer { position: absolute; inset: auto 0 0; padding: 0 8px 8px; }
+  .mini #panel { min-height: 0; background: rgb(0 0 0 / .34); clip-path: inset(0 50% round 26px); visibility: hidden; transition: clip-path .4s var(--pull), visibility 0s .4s; }
+  .mini:hover #panel, .mini footer:has(:focus-visible) #panel { clip-path: inset(0 0 round 26px); visibility: visible; transition-delay: 0s; }
+  .mini #bar { display: block; height: 3px; transition: opacity .2s; }
   .mini:hover #bar, .mini footer:has(:focus-visible) #bar { opacity: 0; }
   .mini:not(.native) #pop { display: none; }
-  /* Room for the Mac's wider letters too. */
-  .mini #panel { column-gap: 4px; }
-  .mini :is(#buttons, #timing) { gap: 0; }
-  .mini #buttons button { padding: 6px 4px; }
-  .mini #timing button { padding: 5px; }
+  .mini #panel { column-gap: 2px; padding-inline: 14px; border-radius: 26px; font-size: 13px; }
+  .mini #panel button { width: 34px; height: 34px; }
+  .mini #timing svg { width: 18px; height: 18px; }
   .mini #offset { min-width: 3em; }
 
   /* ---- the website: the music plays in YouTube's player, next to the lyrics ---- */
-  #web, #web [hidden] { display: none; }
+  #web { display: none; }
+  .web #web { display: block; }
   .web:not(.on) :is(header, main, footer, #frame) { display: none; }
   .web:not(.on) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-  #web p { margin: 0; text-wrap: pretty; }
-  #link { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: #fff; background: none; border: 0; padding: 0; outline: 0; }
-  #link::placeholder { color: rgb(255 255 255 / .74); }
-  #open { display: flex; align-items: center; }
-  #open:has(#link:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
-  .solid-button { display: inline-grid; place-items: center; background: #fff; color: #10201f; font-weight: 600; border-radius: 99px; padding: 0 22px; transition: transform .35s var(--glide), background .15s; }
-  .solid-button:hover { background: rgb(255 255 255 / .88); }
-  .solid-button:active { transform: scale(.97); }
-  #problem:empty { display: none; }
-  #apps svg { width: 20px; height: 20px; flex: none; }
-  #apps a { display: flex; align-items: center; gap: 12px; color: #fff; text-decoration: none; font-weight: 600; }
-  #apps a:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-  summary { cursor: pointer; width: fit-content; border-radius: 4px; }
-  details p { padding-top: 8px; }
-
-  /* Before a song is chosen: a meadow (meadow.js), with glass over it. */
-  #meadow { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; transition: opacity .7s var(--glide); }
-  #meadow.gone { opacity: 0; }
-  .web:not(.on) .scene { display: none; }
-  .web:not(.on) #bg { background: linear-gradient(#103040, #1c4a54 30%, #6f8d78 48%, #d9b071 53%, #2c5a45 60%, #14352c); }
-  .web:not(.on) #web { --side: max(24px, 6.6vw); display: flex; flex-direction: column; position: relative; overflow: hidden auto; padding: 0 var(--side) 28px; font-weight: 500; }
-  #top { display: flex; align-items: center; gap: 10px; height: 40px; margin-top: 24px; flex: none; position: relative; z-index: 2; }
-  #brand { margin-right: auto; display: flex; align-items: center; gap: 10px; font: 600 19px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; }
-  #brand img { width: 26px; height: 26px; }
-  #source { padding: 9px 14px; }
-  #top > a { color: #fff; text-decoration: none; border-radius: 99px; transition: opacity .15s; }
-  #top > a:hover { opacity: .7; }
-  #top > a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  #top { position: relative; z-index: 2; display: flex; align-items: center; gap: 24px; font-size: 16px; }
+  #brand { display: flex; align-items: center; gap: 11px; margin-right: auto; font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
+  #brand svg { width: 34px; height: 26px; }
+  #top a { text-decoration: none; }
+  #source:hover { text-decoration: underline; text-underline-offset: .2em; }
   #get { position: relative; }
-  #getit { height: 40px; }
-  #pitch { margin: 0; margin-top: clamp(24px, 8vh, 130px); font: 700 clamp(44px, min(6.3vw, 11.4vh), 104px)/1.02 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.035em; }
-  /* The headline is sung once, in the same light as the lyrics. */
-  #pitch span { display: block; width: fit-content; }
-  #pitch b { display: inline-block; font-weight: inherit; padding: .06em 0 .16em; margin: -.06em 0 -.16em; color: transparent; background: linear-gradient(90deg, #fff 45%, rgb(255 255 255 / .42) 55%) 0 0 / 230% 100% text; animation: sing var(--long, .5s) var(--at) cubic-bezier(.4, .2, .6, .9) backwards; }
-  @keyframes sing { from { background-position: 100% 0; transform: none; } 35% { transform: translateY(-.045em); } to { background-position: 0 0; transform: none; } }
-  #how { margin-top: 28px !important; max-width: 37em; font-size: 17px; line-height: 1.45; text-shadow: 0 0 14px rgb(12 44 42 / .5); }
-  .web:not(.on) #open { margin-top: auto; width: min(100%, 560px); flex: none; height: 66px; padding: 0 9px 0 26px; border-radius: 33px; }
-  .web:not(.on) #link { font-size: 18px; height: 100%; text-shadow: 0 1px 3px rgb(0 20 15 / .5); }
-  .web:not(.on) #open .solid-button { height: 48px; padding: 0 26px; }
-  .web:not(.on) #problem { margin-top: 12px; max-width: 560px; text-shadow: 0 1px 4px rgb(0 15 12 / .9); position: absolute; top: 100%; left: 26px; }
-  #ask { position: relative; margin-top: auto; margin-bottom: clamp(20px, 13vh, 150px); flex: none; }
-  #apps { position: absolute; z-index: 3; right: 0; top: calc(100% + 10px); width: 300px; padding: 10px; border-radius: 28px; visibility: hidden; transition: visibility 0s .16s; text-shadow: 0 1px 3px rgb(0 20 15 / .5); }
-  .open #apps { visibility: visible; transition: none; }
-  #apps > * { opacity: 0; translate: 0 6px; transition: opacity .14s; }
-  .open #apps > * { opacity: 1; translate: 0; transition: opacity .38s var(--glide), translate .5s var(--glide); transition-delay: calc(var(--i) * 45ms + 60ms); }
-  #apps a { padding: 0 16px; height: 48px; border-radius: 18px; }
+  #getit { font-size: 16px; }
+  /* The menu opens sideways out of its button. */
+  #apps { position: absolute; z-index: 3; right: 0; top: calc(100% + 10px); width: min(320px, calc(100vw - 2 * var(--side))); padding: 10px; border-radius: 30px; background: rgb(24 3 11 / .62); clip-path: inset(0 0 100% 70% round 22px); visibility: hidden; transition: clip-path .3s var(--pull), visibility 0s .3s; }
+  .open #apps { clip-path: inset(0 0 0 0 round 30px); visibility: visible; transition: clip-path .55s var(--pull); }
+  #apps a { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 16px; border-radius: 20px; font-size: 17px; text-decoration: none; }
   #apps a:hover { background: rgb(255 255 255 / .14); }
-  details { padding: 10px 16px 12px; font-size: 14px; }
-  /* What comes in when the page opens. */
-  .web:not(.on) :is(#top, #how, #ask) { animation: rise 1.1s var(--late, .15s) var(--glide) backwards; }
-  #how { --late: .5s; }
-  #ask { --late: .7s; }
-  @keyframes rise { from { opacity: 0; translate: 0 18px; } }
-  #top { animation-name: drop !important; }
-  @keyframes drop { from { opacity: 0; translate: 0 -12px; } }
-  /* Without the meadow, panes are plain frosted glass. */
-  body:not(.meadow) #apps, .web:not(.on):not(.meadow) #open { opacity: 1; background: rgb(18 36 36 / .6); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .22); }
+  #apps svg { width: 22px; height: 22px; flex: none; }
+  details { padding: 12px 16px 12px; }
+  summary { display: flex; align-items: center; gap: 14px; cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  /* The upright stroke of the plus closes to make it a minus. */
+  #apps summary svg { width: 22px; }
+  summary .up { transform-origin: center; transition: transform .25s var(--pull); }
+  [open] .up { transform: scaleY(0); }
+  details p { margin: 10px 0 0; text-wrap: pretty; }
+  #open { position: relative; display: flex; align-items: center; }
+  #link { appearance: none; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: inherit; background: none; outline: 0; color: #fff; font: inherit; letter-spacing: inherit; }
+  #link::placeholder { color: rgb(255 255 255 / .84); }
+  #open:has(#link:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
+  #play { position: absolute; right: 5px; aspect-ratio: 1; border-radius: 50%; background: #fff; color: #23040f; transition: scale .3s var(--pull); }
+  #link:not(:placeholder-shown) { padding-right: var(--o, 50px); }
+  #play:hover { background: rgb(255 255 255 / .86); }
+  #open:has(#link:placeholder-shown) #play { scale: 0 1; visibility: hidden; }
+  #problem:empty { display: none; }
+  #how button { display: inline; text-decoration: underline; text-decoration-thickness: .08em; text-underline-offset: .18em; }
+
+  /* The start page (front.js): a headline that is sung, and whose long o is where the link goes. */
+  .web:not(.on) #web { position: relative; display: flex; flex-direction: column; overflow: hidden auto; padding: 24px var(--side) clamp(20px, 5vh, 44px); }
+  /* Large letters have room at their sides. Moved out by that much, they line up with the small text. */
+  #pitch { --tall: min(23.5vh, (100vh - 184px) / 3); margin: auto -.05em; padding: .06em 0 .14em; font-size: min((100vw - 2 * var(--side)) / var(--fit, 6.62), var(--tall)); font-weight: 700; line-height: .98; letter-spacing: -.035em; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #pitch.narrow { --tall: min(14.2vh, (100vh - 236px) / 5); }
+  .plain #pitch { --tall: 13vh; }
+  #pitch .row { width: max-content; }
+  #pitch .w { cursor: ew-resize; touch-action: pan-y; }
+  .web:not(.on) :is(#how, #problem) { margin: 0; max-width: 45em; font-size: clamp(16px, 1.35vw, 20px); line-height: 1.42; text-wrap: pretty; }
+  .web:not(.on):has(#problem:not(:empty)) #how { display: none; }
+  /* It sits inside the letter, whose strokes are its frame. front.js keeps it there. */
+  .web:not(.on) #open { position: absolute; padding: 0 calc(var(--o, 50px) * .42); border-radius: 99px; background: rgb(35 4 15 / .4); box-shadow: none; font-size: clamp(16px, calc(var(--o, 50px) * .42), 28px); }
+  .web:not(.on) #open::before { display: none; }
+  .web:not(.on):not(.plain) #open:not(.bent) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .web:not(.on) #open { visibility: hidden; }
+  .web.sung:not(.on) #open { visibility: visible; animation: appear .4s ease-out; }
+  .web:not(.on) #play { height: calc(100% - 10px); }
+  .web:not(.on) #play svg { width: 62%; height: 62%; }
+  /* The typeface didn't arrive, so there's no letter to sit in. */
+  .web.plain:not(.on) #open { position: relative; visibility: visible; flex: none; width: min(100%, 560px); height: 60px; margin-bottom: auto; background: rgb(0 0 0 / .3); }
 
   /* Once a song is chosen. */
-  .web.on { grid-template: "side head" auto "side main" minmax(0, 1fr) "side foot" auto / clamp(320px, 32vw, 480px) minmax(0, 1fr); }
+  .web.on { grid-template: "side head" auto "side main" minmax(0, 1fr) "side foot" auto / clamp(320px, 31vw, 500px) minmax(0, 1fr); --side: clamp(20px, 3.4vw, 56px); }
   .web.on :is(#pitch, #how) { display: none; }
-  .web.on #top { order: 1; margin: auto 0 0; }
-  .web.on #apps { inset: auto 0 calc(100% + 10px) auto; }
-  .web.on #getit { background: rgb(255 255 255 / .12); color: #fff; }
-  .web.on #getit:hover { background: rgb(255 255 255 / .2); }
-  .web.on #web { display: flex; flex-direction: column; gap: 14px; min-width: 0; grid-area: side; padding: 18px 0 18px 24px; }
-  #frame { position: relative; aspect-ratio: 16 / 9; min-height: 200px; border-radius: 16px; overflow: hidden; background: #000; }
+  .web.on #web { grid-area: side; min-width: 0; display: flex; flex-direction: column; gap: 16px; padding: 24px 0 24px var(--side); }
+  .web.on #top { order: 1; margin-top: auto; }
+  .web.on #apps { right: auto; left: 0; top: auto; bottom: calc(100% + 10px); clip-path: inset(100% 70% 0 0 round 22px); }
+  .web.on .open #apps { clip-path: inset(0 0 0 0 round 30px); }
+  .web.on #get { order: -1; }
+  .web.on #brand { order: 1; margin: 0 0 0 auto; }
+  #frame { position: relative; aspect-ratio: 16 / 9; min-height: 200px; background: #000; }
   #frame > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .web.on #ask { margin: 0; }
-  .web.on #open { height: 46px; border-radius: 23px; padding: 0 6px 0 18px; background: rgb(255 255 255 / .09); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
-  .web.on #open .solid-button { height: 34px; padding: 0 18px; }
-  .web.on #problem { padding: 10px 18px 0; }
+  .web.on #open { height: 48px; border-radius: 24px; padding: 0 5px 0 20px; font-size: 16px; }
+  .web.on #play { height: 38px; }
+  .web.on #problem { margin: 0; text-wrap: pretty; }
   .web.on header { grid-area: head; }
   .web.on main { grid-area: main / main / foot / main; }
   .web.on footer { grid-area: foot; }
   .web.on #away { grid-area: head / main / foot; position: static; }
-  .web:not(.list) :is(#previous, #next) { visibility: hidden; }
+  .web:not(.list) :is(#previous, #next) { display: none; }
   @media (max-width: 859px) {
-    .web:not(.on) #web { padding-bottom: 20px; }
-    #top { margin-top: 16px; }
-    #pitch { margin-top: 11vh; font-size: clamp(44px, 14.5vw, 84px); }
-    #how { font-size: 16px; }
-    .web.on { grid-template: "side" auto "head" auto "main" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); }
-    .web.on #web { padding: 0 0 6px; gap: 8px; }
-    .web.on #frame { width: 100%; max-width: calc(34vh * 16 / 9); min-width: 200px; margin: 0 auto; border-radius: 0; }
-    .web.on #ask { margin: 0 16px; }
+    .web.on { grid-template: "side" auto "head" auto "main" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); --side: 20px; }
+    .web.on #web { padding: 0 0 4px; gap: 10px; }
+    .web.on #frame { width: 100%; max-width: calc(34vh * 16 / 9); min-width: 200px; margin: 0 auto; }
+    .web.on :is(#open, #problem) { margin: 0 var(--side); }
     .web.on #top { display: none; }
     .web.on #away { grid-area: head / side / foot; }
-    .web.on header { padding-block: 6px; }
+    .web.on header { padding-block: 8px; }
   }
-  /* The open menu would cover the headline. */
-  @media (max-width: 1099px) {
-    #pitch, #how { transition: opacity .25s; }
-    #web:has(.open) :is(#pitch, #how) { opacity: 0; }
-  }
-  @media (max-height: 560px) {
-    #pitch { margin-top: 24px; font-size: 44px; }
-    #how { margin-top: 12px !important; }
-    #ask { margin-block: 20px; }
-  }
+  /* From the letter it's in to its place next to the song, the field is one thing that gets shorter.
+     Its glass is made for one size, so it does without on the way. */
+  #open { view-transition-name: field; }
+  ::view-transition-group(*) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3, .7, .2, 1); }
+  ::view-transition-group(field) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  ::view-transition-old(field) { display: none; }
+  ::view-transition-new(field) { height: 100%; animation: none; }
+  ::view-transition-old(root) { animation-duration: .25s; }
 
   /* ---- little room ---- */
-  /* Narrow: the play buttons get a row of their own. */
-  @media (max-width: 439px) {
-    body:not(.mini) #panel { grid-template-columns: 1fr auto; }
-    body:not(.mini) #buttons { grid-area: 3 / 1 / auto / -1; justify-self: center; }
+  @media (max-width: 859px) {
+    body:not(.mini) header { padding-top: 16px; }
+    body:not(.mini) footer { padding: 0 12px 14px; }
+    .web:not(.on) #web { padding-top: 16px; }
+    #top { gap: 18px; }
   }
-  @media (max-width: 371px) {
-    .mini #panel { grid-template-columns: 1fr auto; gap: 0 12px; }
-    .mini #buttons { grid-area: 3 / 1 / auto / -1; justify-self: center; }
-    .mini #buttons button { padding: 4px 8px; }
+  @media (max-width: 359px) {
+    #source { display: none; }
   }
   /* Short: the lyrics matter most. */
-  @media (max-height: 360px) {
+  @media (max-height: 420px) {
     body:not(.mini) header { padding-block: 10px 4px; }
     body:not(.mini) #cover { width: 40px; height: 40px; }
-    body:not(.mini) footer { padding-bottom: 6px; }
-    body:not(.mini) #panel { padding-block: 4px 2px; }
-    body:not(.mini) main p { font-size: clamp(20px, 7vw, 26px); }
+    body:not(.mini) footer { padding-bottom: 8px; }
+    body:not(.mini) #panel { min-height: 48px; }
+    main p, main.note p { font-size: clamp(20px, 5cqi, 34px); }
   }
   @media (max-height: 150px) {
     header { display: none; }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .scene i { animation: none !important; }
-    #web :is(b, #top, #how, #ask) { animation: none !important; }
-    main p, .w, .w b, #cover { transition: none !important; transform: none !important; }
-    .open .back { animation: none !important; }
+    main p, #toggle *, .mini #panel, #apps { transition: none !important; }
+    .open .back, main.note :is(p, i), .web.sung #open { animation: none !important; }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   }
 </style>
 </head>
 <body>
 <div id="bg"></div>
 <section id="web" aria-label="Choose a song">
-  <div id="top">
-    <a id="brand" href="./"><img src="icon.svg" alt="">Lyrics</a>
+  <nav id="top">
+    <a id="brand" href="./"><svg viewBox="2 16 96 73" aria-hidden="true"><path fill-rule="evenodd" d="M2 50C16 30 32 15 42 16C46 16 48 19 50 19C52 19 54 16 58 16C68 15 84 30 98 50C86 76 68 89 50 89C32 89 14 76 2 50ZM17.5 50C24.5 63.5 36.5 70.5 50 70.5C63.5 70.5 75.5 63.5 82.5 50C73 40.5 62 36 50 36C38 36 27 40.5 17.5 50Z"/></svg>Lyrics</a>
     <a id="source" href="https://github.com/PriyanujBora/better-lyrics">GitHub</a>
     <div id="get">
-      <button id="getit" class="solid-button" aria-expanded="false" aria-controls="apps">Get the app</button>
-      <div id="apps">
-        <a href="download/Lyrics.exe" download style="--i:0"><svg viewBox="0 0 24 24"><path class="solid" d="M4 5.8l6.4-.9v6.3H4zM13.6 4.4L20 3.5v7.7h-6.4zM4 13.4h6.4v5.7L4 18.2zM13.6 13.4H20v7.1l-6.4-.9z" style="stroke-width:.6"/></svg>For Windows</a>
-        <a href="download/Lyrics.dmg" download style="--i:1"><svg viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10.5" rx="2"/><path d="M2.5 19h19"/></svg>For Mac</a>
-        <details style="--i:2">
-          <summary>Opening it the first time</summary>
-          <p><b>Windows</b> says it doesn’t know the app. Choose More info, then Run anyway.</p>
-          <p><b>Mac</b> says it wasn’t opened. Choose Done, then go to System Settings, Privacy &amp; Security, and choose Open Anyway.</p>
+      <button id="getit" class="pill glass" aria-expanded="false" aria-controls="apps">Get the app</button>
+      <div id="apps" class="glass">
+        <a href="download/Lyrics.exe" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.4l8-1.1v7.2H3zM12.4 4.1L21 3v8.5h-8.6zM3 12.9h8v6.8l-8-1.1zM12.4 12.9H21V21l-8.6-1.2z"/></svg>For Windows</a>
+        <a href="download/Lyrics.dmg" download><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M4 4h16v12H4zM6 6v8h12V6zM2 18h20v2H2z"/></svg>For Mac</a>
+        <details>
+          <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10.8h14v2.4H5z"/><path class="up" d="M10.8 5h2.4v14h-2.4z"/></svg>Opening it the first time</summary>
+          <p>Windows says it doesn’t know the app. Choose More info, then Run anyway.</p>
+          <p>Mac says it wasn’t opened. Choose Done, then go to System Settings, Privacy &amp; Security, and choose Open Anyway.</p>
         </details>
       </div>
     </div>
-  </div>
+  </nav>
   <div id="frame"></div>
-  <h2 id="pitch" aria-label="Every word, right as it’s sung.">
-    <span aria-hidden="true"><b style="--at:.9s">Every</b> <b style="--at:1.4s">word,</b></span>
-    <span aria-hidden="true"><b style="--at:2.2s;--long:.45s">right</b> <b style="--at:2.65s;--long:.3s">as</b> <b style="--at:2.95s;--long:.35s">it’s</b> <b style="--at:3.3s;--long:1.2s">sung.</b></span>
-  </h2>
-  <p id="how">Paste a YouTube link and sing along right here, with nothing to install. There’s also an app that follows whatever you’re already playing in Spotify, Apple Music, or any browser tab.</p>
-  <div id="ask">
-    <form id="open">
-      <input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link">
-      <button class="solid-button">Play</button>
-    </form>
-    <p id="problem" role="alert"></p>
-  </div>
+  <h2 id="pitch" aria-label="Every word as long as it’s sung."></h2>
+  <form id="open" class="glass">
+    <input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link">
+    <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></button>
+  </form>
+  <p id="how">YouTube and YouTube Music play right here, with nothing to install. To follow Spotify, Apple Music or any browser tab, <button type="button" id="getit2">get the app</button>.</p>
+  <p id="problem" role="alert"></p>
 </section>
 <header>
   <div id="cover"></div>
@@ -367,19 +356,19 @@
 </header>
 <main id="lyrics" class="still"></main>
 <footer>
-  <div id="panel">
-    <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Song position">
-    <span id="time">0:00</span>
+  <div id="panel" class="glass">
     <div id="buttons">
-      <button id="previous" aria-label="Previous song"><svg viewBox="0 0 24 24"><path class="solid" d="M10 7v10l-7.4-5zM20.8 7v10l-7.4-5z"/></svg></button>
-      <button id="toggle" aria-label="Play or pause"><svg viewBox="0 0 24 24"><g class="play"><path class="solid" d="M8.2 6v12l10-6z"/></g><g class="pause"><path class="solid" d="M8 6.2v11.6M16 6.2v11.6" style="stroke-width:4.4"/></g></svg></button>
-      <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path class="solid" d="M3.2 7v10l7.4-5zM14 7v10l7.4-5z"/></svg></button>
+      <button id="previous" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M4 6h3v12H4zM20 6v12L8.5 12z"/></svg></button>
+      <button id="toggle" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path class="play" d="M7 4v16l13-8z"/><path class="pause" d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z"/></svg></button>
+      <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M17 6h3v12h-3zM4 6l11.5 6L4 18z"/></svg></button>
     </div>
+    <span id="clock"><span id="time">0:00</span> <span id="length"></span></span>
+    <input id="seek" type="range" min="0" max="1" step="any" value="0" aria-label="Song position">
     <div id="timing">
-      <button id="later" aria-label="Show lyrics later" title="Show lyrics later"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+      <button id="later" aria-label="Show lyrics later" title="Show lyrics later"><svg viewBox="0 0 24 24"><path d="M5 10.8h14v2.4H5z"/></svg></button>
       <span id="offset" title="Lyrics timing">0.0 s</span>
-      <button id="earlier" aria-label="Show lyrics earlier" title="Show lyrics earlier"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
-      <button id="pop" aria-label="Float on top" title="Float on top"><svg viewBox="0 0 24 24"><path d="M20.5 10V7.5a3 3 0 0 0-3-3h-11a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3H9"/><rect class="solid" x="13.5" y="14" width="7" height="5" rx="1" style="stroke-width:2"/></svg></button>
+      <button id="earlier" aria-label="Show lyrics earlier" title="Show lyrics earlier"><svg viewBox="0 0 24 24"><path d="M5 10.8h5.8V5h2.4v5.8H19v2.4h-5.8V19h-2.4v-5.8H5z"/></svg></button>
+      <button id="pop" aria-label="Float on top" title="Float on top"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2.5 4h19v7h-2.2V6.2H4.7v11.6h5.8V20h-8zM12.5 13h9v7h-9z"/></svg></button>
     </div>
   </div>
   <div id="bar"><div id="fill"></div></div>
@@ -387,6 +376,8 @@
 <script type="module">
   import { createEngine } from './engine.js';
   import { liquid } from './glass.js';
+  import { createGround } from './ground.js';
+  import { makeWord, measure, pull, sing } from './hold.js';
   import { parseLink } from './lib.js';
   import { createYouTube } from './youtube.js';
 
@@ -423,28 +414,18 @@
 
   const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   const clamp = (x) => Math.min(1, Math.max(0, x));
-  const smooth = (x) => { const c = clamp(x); return c * c * (3 - 2 * c); };
+  const ground = createGround($('bg'), calm);
 
   // ---------- building the lyrics ----------
 
-  const HELD_MS = 900;
-  const LATIN = /^[\p{Script=Latin}\p{N}\p{P}]+$/u; // Other scripts can break when split into letters.
-
-  /** Turn one word into an element. Long notes are split into letters so a swell can run through them. */
-  function buildWord(word, echo) {
-    const text = word.text.trim();
-    const held = word.endMs - word.startMs >= HELD_MS && text.length > 1 && text.length <= 12 && LATIN.test(text);
-    const el = make('span', `w${echo ? ' echo' : ''}${held ? ' held' : ' fill'}`, held ? '' : text);
-    const letters = held ? [...text].map((c) => make('b', 'fill', c)) : null;
-    if (held) el.append(...letters);
-    return { el, startMs: word.startMs, endMs: word.endMs, letters };
-  }
-
   const MUSIC_MS = 5000; // Gaps at least this long are shown as a music row.
-  const NOTE = (name) => `<svg class="${name}" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 17.5V6.2l10-2v11.3"/><g class="solid"><ellipse cx="7" cy="17.5" rx="2" ry="1.6"/><ellipse cx="17" cy="15.5" rx="2" ry="1.6"/></g></svg>`;
+  /** Two notes on a beam. An em is 100 wide; the group is the second note, which moves. */
+  const NOTES = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M26 14h8v68h-8z"/><ellipse cx="18" cy="82" rx="16.5" ry="12.5" transform="rotate(-20 18 82)"/><rect x="26" y="14" width="58" height="15"/><g><path d="M76 14h8v68h-8z"/><ellipse cx="68" cy="82" rx="16.5" ry="12.5" transform="rotate(-20 68 82)"/></g></svg>`;
 
   const RTL = /^\P{L}*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/u; // Goes by the first letter, like dir="auto".
   const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+  /** A letter of a script with marks above and below, like Hindi or Thai. */
+  const TALL = /[^\P{L}\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
   /** Put timed words into `el`, with anything in brackets smaller unless `plain`. */
   function buildWords(el, words, plain) {
@@ -452,7 +433,7 @@
     let group = null; // Syllables of one word must not be split across rows.
     return words.filter((w) => w.text.trim()).map((w) => {
       const opens = w.text.split(/[(（]/).length - 1;
-      const part = buildWord(w, !plain && depth + opens > 0);
+      const part = makeWord(w, { lang: lyrics.lang, echo: !plain && depth + opens > 0 });
       depth = Math.max(0, depth + opens - (w.text.split(/[)）]/).length - 1));
       if (!group) el.append((group = make('span', 'join')));
       group.append(part.el);
@@ -473,9 +454,8 @@
     if (!line.text) {
       built.endMs = next?.timeMs ?? line.endMs;
       kinds.push('rest', built.endMs - line.timeMs >= MUSIC_MS && 'music', next?.right && 'right');
-      built.note = make('span', 'note');
-      built.note.innerHTML = NOTE('unlit') + NOTE('lit');
-      el.append(built.note);
+      el.innerHTML = NOTES;
+      built.note = { beam: el.querySelector('rect'), second: el.querySelector('g') };
     } else if (!line.words) {
       kinds.push('flat');
       el.append(...line.text.split(/([(（][^)）]*[)）])/).filter(Boolean).map((t) => (/^[(（]/.test(t) ? make('span', 'echo', t) : t)));
@@ -516,29 +496,111 @@
     return ready;
   }
 
-  function message(text) {
+  /** `held`: a letter to stretch for as long as the message is up. */
+  function message(text, held = -1) {
     if (box.className === 'still note' && box.textContent === text) return;
     lines = [];
     box.className = 'still note';
-    box.replaceChildren(make('p', '', text));
+    const line = make('p');
+    line.append(...(held < 0 ? [text] : [text.slice(0, held), make('i', '', text[held]), text.slice(held + 1)]));
+    box.replaceChildren(line);
   }
 
   function showLyrics() {
     active = first = null;
     lines = [];
     if (state.status !== 'ok') return;
-    if (lyrics.kind === 'loading') return message('Looking for lyrics…');
+    if (lyrics.kind === 'loading') return message('Looking for lyrics', 2);
     if (lyrics.kind === 'none') return message(onWeb ? 'No lyrics found for this song. A link to another upload of it may work.' : 'No lyrics found for this song.');
     if (lyrics.kind === 'instrumental') return message('This one is instrumental.');
     if (lyrics.kind === 'error') return message(`Couldn't get lyrics: ${lyrics.message}`);
     const synced = lyrics.kind === 'synced';
     if (synced) lines = prepare(lyrics.lines);
     box.lang = lyrics.lang || 'en';
-    box.className = !synced ? 'still' : lyrics.lines.some((l) => l.right) ? 'duet' : '';
+    box.className = [!synced ? 'still' : lyrics.lines.some((l) => l.right) && 'duet', lyrics.lines.some((l) => TALL.test(l.text)) && 'tall'].filter(Boolean).join(' ');
     box.replaceChildren(...(synced ? lines.map((l) => l.el) : lyrics.lines.map((l) => Object.assign(make('p', '', l.text), { dir: 'auto' }))));
+    lay();
     box.scrollTop = placed = 0;
     tick();
-    if (!calm.matches) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, easing: 'ease-out' });
+    if (!calm.matches) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' });
+  }
+
+  // ---------- room for words that grow ----------
+
+  const partsOf = (line) => [...line.parts, ...line.backParts];
+
+  /** The words of a line, or of its background vocals, in the rows they're in now. */
+  function rowsOf(block) {
+    const rows = [];
+    let top = -Infinity;
+    for (const node of [...block.childNodes]) {
+      if (node.className === 'back') continue;
+      if (node.className === 'join') {
+        const place = node.getBoundingClientRect();
+        if (place.top > top + place.height / 2) {
+          rows.push({ nodes: [], left: place.left });
+          top = place.top;
+        }
+        rows.at(-1).right = place.right;
+      }
+      rows.at(-1)?.nodes.push(node);
+    }
+    return rows;
+  }
+
+  /**
+   * Fix where rows break, from how long the words will be once they've been sung, and remember their sizes. Reading
+   * and writing take turns, so the page is laid out three times however long the song is.
+   */
+  function lay() {
+    const sungLines = lines.filter((line) => line.parts.length);
+    for (const row of box.querySelectorAll('.row')) row.replaceWith(...row.childNodes);
+    box.classList.add('measuring'); // Background vocals only have a size while they're shown.
+    for (const line of sungLines) {
+      line.shape = null;
+      line.growing = partsOf(line).filter((part) => part.vowel);
+      for (const part of line.growing) pull(part, 0);
+    }
+
+    // As it's written.
+    for (const line of sungLines) partsOf(line).forEach(measure);
+    const able = box.ownerDocument.fonts.check('700 40px Held');
+    const growing = able ? sungLines.filter((line) => line.growing.length) : [];
+    for (const line of growing) {
+      const style = getComputedStyle(line.el);
+      const room = parseFloat(style.width) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      for (const part of line.growing) {
+        const word = part.el.parentNode;
+        part.extra = Math.min(part.longer * part.size, Math.max(0, room - word.getBoundingClientRect().width - 2) / word.getElementsByTagName('i').length);
+      }
+    }
+
+    // As it will have been sung.
+    for (const line of growing) {
+      for (const part of line.growing) {
+        pull(part, Math.floor(part.extra / part.size * 100));
+        part.extra = part.hold * part.size / 100;
+      }
+    }
+    const rows = growing.map((line) => [line.el, line.el.querySelector('.back')].filter(Boolean).flatMap(rowsOf));
+    for (const { nodes, left, right } of rows.flat()) {
+      const row = make('span', 'row');
+      row.style.setProperty('--wide', `${Math.ceil(right - left)}px`);
+      nodes[0].before(row);
+      row.append(...nodes);
+    }
+    for (const line of lines) if (line.note) line.room = line.el.clientWidth / parseFloat(getComputedStyle(line.el).fontSize) * 100;
+    box.classList.remove('measuring');
+  }
+
+  /** Give a line's words the length that goes with its place: all of it once they've been sung. */
+  function shape(line, to) {
+    if (line.shape === to || !line.growing) return;
+    line.shape = to;
+    for (const part of line.growing) {
+      part.sung = undefined;
+      if (to !== 'live' || calm.matches) pull(part, to === 'sung' || calm.matches ? part.extra / part.size * 100 : 0);
+    }
   }
 
   // ---------- moving them ----------
@@ -566,9 +628,7 @@
       const name = [line.kind, now && 'now', past && 'past', live ? 'live' : past && 'done', line.open && 'open', line.over && live && 'over',
         line.picked && 'picked', Math.abs(i - active) <= 7 && 'near'].filter(Boolean).join(' ');
       if (line.name !== name) line.el.className = line.name = name;
-      const away = i < first ? first - i : i - active;
-      const blur = Math.min(1.8, Math.max(0, away - 1) * 0.5);
-      if (line.blur !== blur) line.el.style.setProperty('--blur', `${(line.blur = blur)}px`);
+      shape(line, live ? 'live' : past ? 'sung' : 'waiting');
     });
   }
 
@@ -622,64 +682,20 @@
   function glide(before) {
     if (calm.matches) return;
     const after = tops();
-    const moved = (i) => (before[i] === null || after[i] === null ? 0 : before[i] - after[i]);
-    // The current line leads and the ones below follow it, unless that would make them overlap.
-    const lead = Math.max(0, first);
     const high = box.clientHeight;
-    const trail = moved(lead) > -0.3 * high ? 40 : 0;
     lines.forEach(({ el }, i) => {
-      const distance = moved(i);
-      if (!distance || Math.min(before[i], after[i]) > high + 60 || Math.max(before[i], after[i]) < -300) return;
+      const distance = before[i] === null || after[i] === null ? 0 : before[i] - after[i];
+      if (!distance || Math.min(before[i], after[i]) > high + 60 || Math.max(before[i], after[i]) < -400) return;
       // "add" blends with a glide still running.
-      el.animate([{ translate: `0 ${distance}px` }, { translate: '0 0' }], {
-        duration: 1000, delay: trail * Math.min(6, Math.max(0, i - lead)), fill: 'backwards', composite: 'add', easing: SPRING,
-      });
-    });
-  }
-
-  /** Measure a line's words in one go: reading sizes between writes would stall the page. */
-  function measure(line) {
-    const parts = line.open || !line.backParts.length ? [...line.parts, ...line.backParts] : line.parts;
-    for (const part of parts) {
-      part.soft = parseFloat(getComputedStyle(part.el).fontSize) * 0.5;
-      part.widths = (part.letters ?? [part.el]).map((el) => parseFloat(getComputedStyle(el).width) || 0);
-      part.width = part.widths.reduce((a, b) => a + b, 0);
-      part.sung = part.on = undefined;
-    }
-    for (const part of parts) part.el.style.setProperty('--soft', `${part.soft}px`);
-    line.measured = line.open ? 'open' : 'shut';
-  }
-
-  function drawPart(part, t) {
-    const sung = clamp((t - part.startMs) / Math.max(1, part.endMs - part.startMs));
-    const on = t >= part.startMs;
-    if (part.sung === sung && part.on === on) return;
-    part.sung = sung;
-    if (part.on !== on) part.el.classList.toggle('on', (part.on = on));
-
-    // One edge of light crosses the whole word, whether or not it's split into letters.
-    const edge = sung * (part.width + part.soft) - part.soft;
-    if (!part.letters) return part.el.style.setProperty('--x', `${edge.toFixed(2)}px`);
-    const n = part.letters.length;
-    const strength = smooth(sung * 3) * smooth((1 - sung) * 2.5);
-    let left = 0;
-    part.letters.forEach((letter, i) => {
-      const away = (sung * (n + 1) - 1 - i) / 2.4;
-      const swell = Math.exp(-away * away) * strength;
-      letter.style.setProperty('--x', `${(edge - left).toFixed(2)}px`);
-      letter.style.setProperty('--swell', swell.toFixed(4));
-      letter.style.setProperty('--glow', (swell * clamp((edge - left) / part.widths[i])).toFixed(3));
-      left += part.widths[i];
+      el.animate([{ translate: `0 ${distance}px` }, { translate: '0 0' }], { duration: 1000, composite: 'add', easing: SPRING });
     });
   }
 
   function drawLine(line, t) {
     if (line.note) return drawNote(line, t);
-    if (!line.parts.length) return;
-    if (!line.measured || (line.backParts.length && line.open && line.measured !== 'open')) measure(line);
-    for (const part of line.parts) drawPart(part, t);
+    for (const part of line.parts) sing(part, t, calm.matches);
     if (!line.backParts.length || !line.open) return;
-    for (const part of line.backParts) drawPart(part, t);
+    for (const part of line.backParts) sing(part, t, calm.matches);
     // Background vocals bow out once they're done and the song has moved on: first they fade, then
     // their row folds away.
     const gone = line !== lines[active] && t > line.backParts.at(-1).endMs + 100;
@@ -697,23 +713,23 @@
   }
 
   /**
-   * The note breathes slowly and evenly from its middle, swells once as the singing gets close, then
-   * settles. It follows the song's own clock, so it stops when the music does.
+   * The beam is as long as the wait. It's pulled open when the music starts and then closes at an even pace, on the
+   * song's own clock, so how much is left of it says how long until the singing.
    */
-  function drawNote({ note, timeMs, endMs, kind }, t) {
+  function drawNote({ note, el, room, timeMs, endMs, kind }, t) {
     const length = endMs - timeMs;
-    note.style.setProperty('--sung', clamp((t - timeMs) / Math.max(1, length - 750)).toFixed(4));
-    if (calm.matches || t <= timeMs || t >= endMs) return void (note.style.transform = note.style.opacity = '');
-    const left = endMs - t;
-    const body = Math.max(1, length - 1000); // Whole breaths, so it's at rest when the last swell begins.
-    const breaths = Math.max(1, Math.round(body / 4000));
-    const breath = (1 - Math.cos(clamp((t - timeMs) / body) * breaths * 2 * Math.PI)) / 2;
-    const stays = kind.includes('music'); // A short one leaves the list, so it shrinks away.
-    const swell = smooth((1000 - left) / 650);
-    const leave = smooth((280 - left) / 280);
-    const size = 1 + 0.12 * breath + 0.2 * swell - (stays ? 0.2 : 0.8) * leave;
-    note.style.transform = `scale(${size.toFixed(4)})`;
-    note.style.opacity = stays ? '' : (smooth((t - timeMs) / 400) * (1 - leave)).toFixed(3);
+    const opening = Math.min(700, length / 5);
+    const most = Math.max(0, Math.min((room ?? 0) - 90, length / 1000 * 160));
+    const since = clamp((t - timeMs) / opening);
+    const left = clamp((endMs - 200 - t) / Math.max(1, length - opening - 200));
+    const beam = calm.matches ? 0 : Math.round(most * (since < 1 ? 1 - (1 - since) ** 3 : left) * 2) / 2;
+    if (note.length !== beam) {
+      note.length = beam;
+      note.beam.setAttribute('width', 58 + beam);
+      note.second.setAttribute('transform', `translate(${beam} 0)`);
+    }
+    // A short one leaves the list, so it goes away once it has closed.
+    if (!kind.includes('music')) el.style.opacity = clamp((endMs - t) / 200).toFixed(2);
   }
 
   /** Follow the reported position, but glide over small corrections instead of jumping. */
@@ -739,6 +755,7 @@
     slid = at;
     if (!dragging) seek.value = at; // Safari forgets a drag if the value is set during it.
     seek.style.setProperty('--at', at);
+    $('cover').style.setProperty('--at', at);
     $('fill').style.transform = `scaleX(${at})`;
   }
 
@@ -750,8 +767,9 @@
     const known = state.durationMs > 0;
     if (!dragging) showSlider(known ? clamp(at / state.durationMs) : 0);
     const shown = dragging ? slid * state.durationMs : at;
-    const time = known ? `${clock(Math.min(shown, state.durationMs))} / ${clock(state.durationMs)}` : clock(at);
-    if ($('time').textContent !== time) $('time').textContent = time;
+    write($('time'), clock(known ? Math.min(shown, state.durationMs) : at));
+    write($('length'), known ? clock(state.durationMs) : '');
+    ground.place(known ? clamp(shown / state.durationMs) : 0.5);
     if (!lines.length) return;
 
     const t = now();
@@ -772,74 +790,20 @@
 
   let shownCover;
 
-  /** Shrink and blur the cover once, then let CSS move that small picture around. */
-  function paint(image) {
-    const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 });
-    const g = canvas.getContext('2d', { willReadFrequently: true });
-    if (image && !('filter' in g)) softly(g, image);
-    else if (image) {
-      g.filter = 'blur(7px) saturate(1.7)';
-      g.drawImage(image, -12, -12, 88, 88);
-    } else {
-      const fade = g.createLinearGradient(0, 0, 64, 64);
-      ['#39405c', '#22303d', '#4a3350'].forEach((c, i) => fade.addColorStop(i / 2, c));
-      g.fillStyle = fade;
-      g.fillRect(0, 0, 64, 64);
-    }
-    // Darken bright covers just enough to keep white text readable.
-    const { data } = g.getImageData(0, 0, 64, 64);
-    let brightest = 1;
-    for (let i = 0; i < data.length; i += 4) brightest = Math.max(brightest, 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
-    const [hue, colourful] = mainColour(data);
-    box.style.setProperty('--pick', `hsl(${hue} ${Math.round(colourful * 85)}% 82%)`);
-    box.style.setProperty('--pick-text', `hsl(${hue} ${Math.round(colourful * 60)}% 11%)`);
-    const scene = make('div', 'scene');
-    scene.style.setProperty('--art', `url(${canvas.toDataURL()})`);
-    scene.style.setProperty('--shade', Math.max(0.25, 1 - 105 / brightest).toFixed(2));
-    scene.append(make('i'), make('i'), make('i'));
-    const old = [...$('bg').children];
-    $('bg').append(scene);
-    if (old.length) scene.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1400, easing: 'ease' });
-    setTimeout(() => old.forEach((el) => el.remove()), 1500);
+  /** Hold the cover behind everything. Selected text and the bar at the top of the window get their colours from it. */
+  async function paint(image) {
+    const inks = await ground.cover(image);
+    if (!inks) return;
+    const { hue, chroma } = inks.main;
+    box.style.setProperty('--pick', `oklch(.88 ${chroma.toFixed(3)} ${hue.toFixed(1)})`);
+    box.style.setProperty('--pick-text', `oklch(.22 ${(chroma / 2).toFixed(3)} ${hue.toFixed(1)})`);
+    document.querySelector('meta[name=theme-color]').content = `rgb(${inks.top.rgb})`;
+    if (app) tell({ command: 'colour', rgb: inks.top.rgb });
   }
 
-  /** The same blur for Safari, which has no canvas filters: shrink it to a few pixels and stretch those. */
-  function softly(g, image) {
-    const small = Object.assign(document.createElement('canvas'), { width: 6, height: 6 });
-    const s = small.getContext('2d');
-    s.imageSmoothingQuality = g.imageSmoothingQuality = 'high';
-    s.drawImage(image, 0, 0, 6, 6);
-    g.drawImage(small, -8, -8, 80, 80);
-    for (let i = 0; i < 3; i++) g.drawImage(g.canvas, 0, 0, 64, 64, -3 + i, -3 + i, 70 - i * 2, 70 - i * 2);
-    const pixels = g.getImageData(0, 0, 64, 64);
-    const { data } = pixels;
-    for (let i = 0; i < data.length; i += 4) {
-      const grey = 0.213 * data[i] + 0.715 * data[i + 1] + 0.072 * data[i + 2];
-      for (let c = i; c < i + 3; c++) data[c] = grey + (data[c] - grey) * 1.7;
-    }
-    g.putImageData(pixels, 0, 0);
-  }
-
-  /** The hue that stands out most, and how colourful the cover is from 0 to 1. */
-  function mainColour(data) {
-    const bins = Array.from({ length: 24 }, () => ({ weight: 0, x: 0, y: 0 }));
-    let total = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
-      const max = Math.max(r, g, b);
-      const range = max - Math.min(r, g, b);
-      if (range < 12) continue; // Grey: no hue to speak of.
-      const hue = 60 * (max === r ? ((g - b) / range + 6) % 6 : max === g ? (b - r) / range + 2 : (r - g) / range + 4);
-      const bin = bins[Math.floor(hue / 15) % 24];
-      const weight = (range / 255) ** 1.5;
-      bin.weight += weight;
-      bin.x += weight * Math.cos(hue * Math.PI / 180);
-      bin.y += weight * Math.sin(hue * Math.PI / 180);
-      total += weight;
-    }
-    const best = bins.reduce((a, b) => (b.weight > a.weight ? b : a));
-    const hue = Math.round((Math.atan2(best.y, best.x) * 180 / Math.PI + 360) % 360);
-    return [hue, Math.min(1, total / (data.length / 4) * 8)];
+  /** Things that arrive open sideways, the way everything here gets longer. */
+  function open(el) {
+    if (!calm.matches) el.animate([{ clipPath: 'inset(-6px 100% -6px 0)' }, { clipPath: 'inset(-6px 0 -6px 0)' }], { duration: 700, easing: 'cubic-bezier(.2, .85, .25, 1)' });
   }
 
   /** `id` is the picture's address. */
@@ -855,7 +819,7 @@
     image.onload = () => {
       if (id !== shownCover) return;
       $('cover').style.backgroundImage = `url("${image.src}")`;
-      if (!calm.matches) $('cover').animate([{ opacity: 0, scale: '.94' }, { opacity: 1, scale: '1' }], { duration: 700, easing: SPRING });
+      open($('cover'));
       paint(image);
     };
     image.onerror = () => { if (id === shownCover) shownCover = undefined; }; // Try again with the next update.
@@ -877,7 +841,7 @@
     write($('artist'), ok ? state.artist : '');
     $('toggle').classList.toggle('playing', playing);
     $('toggle').setAttribute('aria-label', playing ? 'Pause' : 'Play');
-    box.ownerDocument.body.classList.toggle('paused', ok && !playing);
+    box.ownerDocument.body.classList.toggle('bare', !ok || !state.cover);
     if (!ok && !onWeb) message('Play a song and the lyrics will show up here.');
 
     // A new song's cover arrives a moment late; keep the old colours until then.
@@ -887,7 +851,7 @@
       heard = null;
       asked = null;
       dragging = false;
-      if (!calm.matches) $('names').animate([{ opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0 0' }], { duration: 700, easing: SPRING });
+      open($('names'));
       clearTimeout(coverWait);
       coverWait = setTimeout(() => showCover(state.cover ?? null), 3000);
     }
@@ -1008,14 +972,17 @@
       }
     }
     body[place](...parts);
+    ground.moved();
   }
 
   /** The window changed, so sizes did too. */
   const replace = () => {
-    for (const line of lines) line.measured = false;
+    if (!lines.length) return;
+    lay();
     active = first = null;
     tick();
   };
+  document.fonts.load('700 40px Held').then(replace, () => {}); // Until it arrives, sizes are another typeface's.
   const whenResized = (win) => win.addEventListener('resize', () => { if (box.ownerDocument === win.document) replace(); });
 
   async function popOut() {
@@ -1023,14 +990,14 @@
     if (!mini) return;
     mini.document.documentElement.lang = 'en';
     mini.document.title = 'Lyrics';
-    mini.document.head.append(document.querySelector('style').cloneNode(true));
+    mini.document.head.append(Object.assign(make('base'), { href: document.baseURI }), document.querySelector('style').cloneNode(true));
     mini.document.body.className = 'mini';
     moveTo(mini.document.body, 'append');
     watchSelection(mini.document);
 
     const away = make('div');
     away.id = 'away';
-    const back = make('button', '', 'Bring them back here');
+    const back = make('button', 'pill glass', 'Bring them back here');
     back.onclick = () => mini.close();
     away.append(make('span', '', 'Lyrics are in the floating window. Keep this tab open.'), back);
     document.body.prepend(away);
@@ -1039,6 +1006,7 @@
     mini.setInterval(catchUp, 50);
     animate(mini);
     whenResized(mini);
+    mini.document.fonts.load('700 40px Held').then(replace, () => {});
     mini.addEventListener('pagehide', () => {
       away.remove();
       moveTo(document.body, 'prepend');
@@ -1064,7 +1032,7 @@
 
   // ---------- live updates ----------
 
-  liquid($('panel'), { radius: 30, rim: 26, depth: 74, frost: 4.2 });
+  liquid($('panel'), () => ({ radius: 32, rim: 30, depth: 96, frost: 2.6 }));
 
   const engine = createEngine({
     onState(next) {
@@ -1095,14 +1063,20 @@
     const youtube = createYouTube($('frame'), { read: engine.read, problem });
     tell = youtube.control;
     document.body.classList.add('web');
-    const leave = startMeadow();
-    const open = (link) => {
-      leave();
-      document.body.classList.add('on');
-      document.body.classList.toggle('list', Boolean(link.list));
+    let leave = null; // Set while the start page is up.
+    const start = (link) => {
+      const go = () => {
+        leave?.();
+        leave = null;
+        document.body.classList.add('on');
+        document.body.classList.toggle('list', Boolean(link.list));
+        showState();
+        replace();
+      };
+      if (leave && document.startViewTransition && !calm.matches) document.startViewTransition(go);
+      else go();
       history.replaceState(null, '', `?${new URLSearchParams({ ...(link.video && { v: link.video }), ...(link.list && { list: link.list }) })}`);
       youtube.play(link).catch((error) => problem(error.message));
-      replace();
     };
     $('open').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1115,62 +1089,39 @@
       }
       $('link').value = '';
       $('link').blur();
-      open(link);
+      start(link);
     });
-    // A pasted link says it all, so there's no need to press Play as well.
-    $('link').addEventListener('paste', () => setTimeout(() => { if (parseLink($('link').value)) $('open').requestSubmit(); }));
+    // A pasted link says it all, so there's no need to press Play as well, or to click the field first.
+    document.addEventListener('paste', (e) => {
+      const text = e.clipboardData?.getData('text') ?? '';
+      if (!parseLink(text)) return;
+      e.preventDefault();
+      $('link').value = text;
+      $('open').requestSubmit();
+    });
+    startMenu();
+    liquid($('open'), (high) => ({ radius: high / 2, rim: high * 0.32, depth: high * 0.52, frost: 0.4 }));
     const given = parseLink(`https://youtube.com/watch${location.search}`);
-    if (given) open(given);
+    if (given) return start(given);
+    // Someone who came with a link to a song never sees the start page, so it's only loaded here.
+    import('./front.js').then(({ startFront }) => {
+      if (!document.body.classList.contains('on')) leave = startFront({ pitch: $('pitch'), field: $('open'), ground, calm });
+    });
   }
 
-  /** The scene behind the start page. Returns what to call when a song takes over. */
-  function startMeadow() {
-    let meadow = null;
-    let left = false;
+  function startMenu() {
     const menu = $('get');
-    const open = (on) => {
+    const toggle = (on) => {
       menu.classList.toggle('open', on);
       $('getit').setAttribute('aria-expanded', on);
-      meadow?.refresh();
     };
-    $('getit').onclick = () => open(!menu.classList.contains('open'));
-    document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target)) open(false); });
-    menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { open(false); $('getit').focus(); } });
-    menu.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) open(false); });
-
-    const canvas = make('canvas');
-    canvas.id = 'meadow';
-    const end = () => {
-      document.body.classList.remove('meadow');
-      canvas.remove();
-      meadow?.stop();
-    };
-    // Someone who came with a link to a song never sees it, so it isn't loaded.
-    setTimeout(async () => {
-      if (left) return;
-      const { createMeadow } = await import('./meadow.js');
-      if (left) return;
-      $('bg').after(canvas);
-      meadow = createMeadow(canvas, [
-        { el: $('open'), shown: () => true, radius: 33, rim: 22, dark: 0.2, frost: 2.4 },
-        { el: $('apps'), shown: () => menu.classList.contains('open'), radius: 28, rim: 24, dark: 0.34, frost: 3 },
-      ]);
-      if (!meadow) return canvas.remove();
-      document.body.classList.add('meadow');
-      canvas.addEventListener('webglcontextlost', end);
-      if (!calm.matches) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, easing: 'ease-out' });
-    });
-    $('pitch').addEventListener('animationstart', (e) => {
-      const word = e.target.getBoundingClientRect();
-      meadow?.ripple(word.left + word.width / 2, innerHeight, 0.4);
-    });
-    return () => {
-      open(false);
-      if (left) return;
-      left = true;
-      canvas.classList.add('gone');
-      setTimeout(end, 750);
-    };
+    $('getit').onclick = () => toggle(!menu.classList.contains('open'));
+    $('getit2').onclick = () => { toggle(true); $('getit').focus(); };
+    document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target) && e.target !== $('getit2')) toggle(false); });
+    menu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { toggle(false); $('getit').focus(); } });
+    menu.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) toggle(false); });
+    liquid($('getit'), () => ({ radius: 22, rim: 20, depth: 60, frost: 0.6 }));
+    liquid($('apps'), () => ({ radius: 30, rim: 32, depth: 120, frost: 2.4 }));
   }
 
   function startLocal() {
@@ -1197,7 +1148,7 @@
   }
   setInterval(catchUp, 50);
   animate(window);
-  paint(null);
+  if (!onWeb || document.body.classList.contains('on')) paint(null); // The start page has its own.
 </script>
 </body>
 </html>

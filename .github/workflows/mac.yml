@@ -2,7 +2,7 @@ name: Mac app
 on:
   workflow_dispatch:
   push:
-    paths: ["apps/mac/**", ".github/workflows/mac.yml", index.html, engine.js, lib.js, glass.js]
+    paths: ["apps/mac/**", ".github/workflows/mac.yml", index.html, engine.js, lib.js, glass.js, ground.js, hold.js, held.woff2]
 jobs:
   build:
     runs-on: macos-15

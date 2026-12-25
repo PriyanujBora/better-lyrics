@@ -7,8 +7,8 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 const PORT = Number(process.env.PORT ?? 4455);
-const PAGES = { '/': 'index.html', '/engine.js': 'engine.js', '/lib.js': 'lib.js', '/youtube.js': 'youtube.js', '/glass.js': 'glass.js', '/meadow.js': 'meadow.js', '/icon.svg': 'icon.svg' };
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml' };
+const PAGES = { '/': 'index.html', '/engine.js': 'engine.js', '/lib.js': 'lib.js', '/youtube.js': 'youtube.js', '/glass.js': 'glass.js', '/hold.js': 'hold.js', '/ground.js': 'ground.js', '/front.js': 'front.js', '/held.woff2': 'held.woff2', '/icon.svg': 'icon.svg' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const file = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 const clients = new Set();
