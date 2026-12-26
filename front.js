@@ -35,7 +35,7 @@ export function startFront({ pitch, field, ground, calm }) {
   const long = () => words().find((part) => part.text === 'long');
 
   function build() {
-    const wide = innerWidth > 700 && innerWidth > innerHeight * 0.95;
+    const wide = innerWidth > 700 && innerWidth > field.offsetParent.clientHeight * 0.95; // The window's may leave out what's under a keyboard.
     if (shape === wide) return;
     shape = wide;
     let ms = 0;
@@ -71,7 +71,8 @@ export function startFront({ pitch, field, ground, calm }) {
   /** The edge of the tongue shows through the field, below its words. */
   function align() {
     const o = long().vowel.getBoundingClientRect();
-    up = TONGUE - (o.top + (FIELD.top + FIELD.height * 0.74) * size) / innerHeight * 100;
+    const page = field.offsetParent.getBoundingClientRect();
+    up = TONGUE - (o.top - page.top + (FIELD.top + FIELD.height * 0.74) * size) / page.height * 100;
   }
 
   const put = (sizes) => { for (const [name, px] of Object.entries(sizes)) field.style.setProperty(name, px === null ? '' : `${px.toFixed(1)}px`); };

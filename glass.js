@@ -49,7 +49,7 @@ const FADE = 0.7; // Along a held o, light gets this much weaker on its way from
  */
 function drawLight(middle = R) {
   const near = (d, wide) => Math.exp(-d / wide);
-  return address(draw(HIGH + middle, HIGH + 2, (px, py) => {
+  return draw(HIGH + middle, HIGH + 2, (px, py) => {
     const x = px < R ? px / R - 1 : px > R + middle ? (px - middle) / R - 1 : 0;
     const y = py < R ? py / R - 1 : py > R + 2 ? (py - 2) / R - 1 : 0;
     const r = Math.max(1e-6, Math.hypot(x, y));
@@ -63,7 +63,7 @@ function drawLight(middle = R) {
     const off = Math.max(0, Math.abs(deep - 0.023) - 0.01) / 0.025;
     const rim = Math.exp(-2.2 * off * off) * (0.13 + 0.95 * lit + 0.6 * out);
     return colour(255, 255, 255, 255 * inside * Math.min(1, rim + near(deep, 0.13) * 0.22 * lit + near(deep, 0.3) * 0.16 * out));
-  }));
+  });
 }
 
 /**
@@ -84,25 +84,30 @@ const node = (tag, set, children = []) => {
 /** Colours with only some of red, green and blue left. */
 const only = (keep) => `${keep.map((on, i) => `${[0, 1, 2].map((j) => (i === j ? on * GAIN : 0)).join(' ')} 0 0`).join(' ')} 0 0 0 1 0`;
 
-let lens, light, roundLight;
+let lens, held, light, roundLight, cuts;
 let count = 0;
 
 /**
  * Make `el` a pane of glass, now and whenever its size changes. Its style sheet says how high its o is, in --o.
  * `frost` is how rough the glass is, in pixels. `round`: it's an o until it's held, so it has a light for that too.
+ * `slot`: what it slides out of when it's pulled. That gets the round light, and the other one in three pieces.
  * Without the `lens` it only gets the light, which also fits something taller than its o.
  */
-export function liquid(el, { frost = 2, round = false, lens: bent = true } = {}) {
-  el.style.setProperty('--light', `url(${light ??= drawLight()})`);
-  if (round) el.style.setProperty('--round', `url(${roundLight ??= drawLight(2)})`);
+export function liquid(el, { frost = 2, round = false, slot = null, lens: bent = true } = {}) {
+  held ??= drawLight();
+  if (slot) {
+    cuts ??= [0, R, R * 2].map((from) => address(held, from, R));
+    ['--first', '--middle', '--last'].forEach((name, i) => slot.style.setProperty(name, `url(${cuts[i]})`));
+  } else el.style.setProperty('--light', `url(${light ??= address(held)})`);
+  if (round || slot) (slot ?? el).style.setProperty('--round', `url(${roundLight ??= address(drawLight(2))})`);
   if (!canBend || !bent) return;
   const id = `glass-${++count}`;
   const pieces = (lens ??= drawLens()).map((href, i) => node('feImage', { href, preserveAspectRatio: 'none', x: 0, y: 0, result: i === 3 ? 'lens' : `piece${i}` }));
-  const held = [...pieces.slice(0, 3), node('feMerge', { result: 'lens' }, [1, 0, 2].map((i) => node('feMergeNode', { in: `piece${i}` })))];
+  const three = [...pieces.slice(0, 3), node('feMerge', { result: 'lens' }, [1, 0, 2].map((i) => node('feMergeNode', { in: `piece${i}` })))];
   const shift = (more) => ({ in: 'SourceGraphic', in2: 'lens', xChannelSelector: 'R', yChannelSelector: 'G', 'data-more': more });
   const bends = (small.matches ? [0] : [-SPLIT, 0, SPLIT]).map((more) => node('feDisplacementMap', shift(1 + more)));
   const filter = node('filter', { id, x: 0, y: 0, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' }, [
-    ...held,
+    ...three,
     ...(bends.length === 1 ? [bends[0], node('feColorMatrix', { values: only([1, 1, 1]) })] : [
       ...bends.flatMap((pass, i) => [pass, node('feColorMatrix', { values: only([0, 1, 2].map((j) => +(i === j))), result: `colour${i}` })]),
       node('feBlend', { in: 'colour0', in2: 'colour1', mode: 'screen', result: 'both' }),
@@ -119,12 +124,12 @@ export function liquid(el, { frost = 2, round = false, lens: bent = true } = {})
     const end = height / 2;
     if (width - height < 0.5) {
       if (!pieces[3].isConnected) {
-        held.forEach((part) => part.remove());
+        three.forEach((part) => part.remove());
         filter.prepend(pieces[3]);
       }
     } else if (pieces[3].isConnected) {
       pieces[3].remove();
-      filter.prepend(...held);
+      filter.prepend(...three);
     }
     put(filter, { width, height });
     // The middle goes a little under both ends, so there's no seam.

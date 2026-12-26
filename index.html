@@ -28,12 +28,14 @@
   @property --x { syntax: '*'; inherits: false; }
   @property --edge { syntax: '*'; inherits: false; }
   :root { color-scheme: dark; -webkit-tap-highlight-color: transparent; --side: clamp(20px, 6.2vw, 104px); --near: var(--side); --pull: cubic-bezier(.2, .85, .25, 1);
-    /* Something that was held, let go: it springs back. The long one does so gently, or it would leave the screen. */
-    --free: linear(0, .074 3%, .343 7%, .717 12%, 1.043 18%, 1.214 23%, 1.217 29%, 1.121 36%, 1.014 42%, .954 49%, .949 56%, .975 63%, 1.001 70%, 1.012 77%, 1.01 85%, 1.003 92%, 1);
-    --free-long: linear(0, .023 3%, .11 7%, .252 12%, .42 18%, .589 23%, .736 29%, .852 36%, .934 42%, .986 49%, 1.013 56%, 1.024 63%, 1.025 70%, 1.02 77%, 1.014 85%, 1.009 92%, 1); }
+    /* A hundredth of the page's height, whatever a keyboard takes: see keepSize(). */
+    --vh: 1vh;
+    /* Something that was held, let go: it springs back. */
+    --free: linear(0, .074 3%, .343 7%, .717 12%, 1.043 18%, 1.214 23%, 1.217 29%, 1.121 36%, 1.014 42%, .954 49%, .949 56%, .975 63%, 1.001 70%, 1.012 77%, 1.01 85%, 1.003 92%, 1); }
   * { box-sizing: border-box; }
   html { background: #23040f; }
-  body { margin: 0; height: 100vh; height: 100dvh; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); color: #fff; font: 600 15px/1.4 Held, "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; }
+  body { position: relative; margin: 0; height: 100vh; height: 100dvh; overflow: hidden; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); color: #fff; font: 600 15px/1.4 Held, "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; }
+  html.typing { overflow: hidden auto; }
   button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; display: inline-grid; place-items: center; }
   :is(button, a, summary):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   a { color: inherit; }
@@ -41,7 +43,7 @@
   i { font-style: normal; font-variation-settings: 'HOLD' var(--h); }
 
   /* ---- behind everything: the cover, held (ground.js) ---- */
-  #bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; }
+  #bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
   #bg > * { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 0 0; }
   canvas { will-change: transform; }
 
@@ -49,7 +51,7 @@
      Every pane is an o, --o high, or an o that's held. Its light is drawn once and pulled as long as the pane is, by its middle. */
   .glass { position: relative; height: var(--o); border-radius: 99px; background: rgb(255 255 255 / .07); -webkit-backdrop-filter: blur(9px) saturate(1.3) brightness(1.15); backdrop-filter: blur(9px) saturate(1.3) brightness(1.15); box-shadow: 0 6px 22px rgb(0 0 0 / .15); }
   .glass::before { content: ''; position: absolute; inset: 0; pointer-events: none; border: 0 solid; border-image: var(--light) 64 fill / calc(var(--o) / 2) stretch; }
-  #panel > button::before, .web.on #open:not(.wide)::before { border-image-source: var(--round); }
+  #panel > button::before { border-image-source: var(--round); }
 
   /* ---- song ---- */
   header { grid-area: 1 / 1; display: flex; align-items: center; gap: 16px; padding: 24px var(--side) 12px; min-width: 0; }
@@ -176,7 +178,7 @@
   #seek:focus-visible { outline: 0; }
   #track:has(:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
   /* On a phone there's no room beside Play, so they go on top of it, under the thumb. Earlier lines are further up, so back is too. */
-  @media (max-width: 559px) and (min-height: 421px) {
+  @media (max-width: 559px) {
     .web #panel { grid-template: ". previous" var(--key) ". next" var(--key) "track toggle" var(--o) / minmax(0, 1fr) var(--o); gap: 8px; }
     .web #track { padding: 0 18px; gap: 12px; }
   }
@@ -255,11 +257,11 @@
   #how button { display: inline; text-decoration: underline; text-decoration-thickness: .08em; text-underline-offset: .18em; }
 
   /* The start page (front.js): a headline that is sung, and whose long o is where the link goes. */
-  .web:not(.on) #web { position: relative; display: flex; flex-direction: column; overflow: hidden auto; padding: 24px var(--side) clamp(20px, 5vh, 44px); }
+  .web:not(.on) #web { position: relative; display: flex; flex-direction: column; overflow: hidden auto; padding: 24px var(--side) clamp(20px, 5 * var(--vh), 44px); }
   /* Large letters have room at their sides. Moved out by that much, they line up with the small text. */
-  #pitch { --tall: min(23.5vh, (100vh - 184px) / 3); margin: auto -.05em; padding: .06em 0 .14em; font-size: min((100vw - 2 * var(--side)) / var(--fit, 6.62), var(--tall)); font-weight: 700; line-height: .98; letter-spacing: -.035em; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  #pitch.narrow { --tall: min(14.2vh, (100vh - 236px) / 5); }
-  .plain #pitch { --tall: 13vh; }
+  #pitch { --tall: min(23.5 * var(--vh), (100 * var(--vh) - 184px) / 3); margin: auto -.05em; padding: .06em 0 .14em; font-size: min((100vw - 2 * var(--side)) / var(--fit, 6.62), var(--tall)); font-weight: 700; line-height: .98; letter-spacing: -.035em; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #pitch.narrow { --tall: min(14.2 * var(--vh), (100 * var(--vh) - 236px) / 5); }
+  .plain #pitch { --tall: calc(13 * var(--vh)); }
   #pitch .row { width: max-content; }
   #pitch .w { cursor: ew-resize; touch-action: pan-y; }
   .web:not(.on) :is(#how, #problem) { margin: 0; max-width: 45em; font-size: clamp(16px, 1.35vw, 20px); line-height: 1.42; text-wrap: pretty; }
@@ -284,16 +286,31 @@
   .web.on .open #apps { clip-path: inset(0 0 0 0 round 30px); }
   .web.on #get { order: -1; }
   .web.on #brand { order: 1; margin: 0 0 0 auto; }
-  #frame { position: relative; aspect-ratio: 16 / 9; min-height: 200px; background: #000; }
+  #frame { position: relative; aspect-ratio: 16 / 9; min-height: 200px; max-width: 100%; background: #000; } /* Safari would make it wider to go with that height. */
   #frame > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  /* Another song: an o next to this one. Held, it becomes the field for a link, and the title makes way for it. */
-  .web.on #open { --o: 48px; grid-area: head; z-index: 2; place-self: center end; margin: 8px calc(var(--near) + 3px) 0 0; width: var(--o); overflow: clip; font-size: 16px; transition: width .42s var(--pull), background-color .4s; }
-  .web.on #open:not(.wide):hover { background-color: rgb(255 255 255 / .13); }
-  .web.on #open:not(.wide):active { width: calc(var(--o) * 1.24); background-color: rgb(255 255 255 / .24); transition: width .16s ease-out; }
-  .web.on #open.wide { width: var(--full); transition: width .7s var(--free-long), background-color .4s; }
-  .web.on #link { position: absolute; right: var(--o); width: calc(var(--full) - var(--o) - 20px); padding: 0; visibility: hidden; transition: visibility 0s .42s; }
-  .web.on .wide #link { visibility: visible; transition: none; }
-  .web.on #find { display: grid; position: absolute; right: 0; width: var(--o); height: var(--o); border-radius: 50%; }
+  /* Another song: an o next to this one. Held, it becomes the field for a link, and the title makes way for it.
+     --p is how far it's pulled, from 0 to 1. The pane gets its length at once and then slides out of the round end that cuts
+     it off. The graphics card does that by itself, so it's smooth however busy the page is; a pane that's really made longer is laid out for every frame. */
+  #slot, #pane { display: contents; }
+  .web.on #open { --o: 48px; --far: calc(var(--full) - var(--o)); --p: 0; --time: .3s; --ease: var(--pull); --swap: .1s .2s; grid-area: head; position: relative; z-index: 2; place-self: center end; margin: 8px calc(var(--near) + 3px) 0 0; width: var(--full); height: var(--o); font-size: 16px; pointer-events: none; }
+  .web.on #open:active { --p: .03; --time: .14s; --ease: ease-out; --swap: 0s; }
+  .web.on #open.wide { --p: 1; --time: .38s; --ease: var(--pull); --swap: 0s; pointer-events: auto; }
+  .web.on #slot { display: block; position: absolute; inset: 0; border-radius: 99px; overflow: hidden; overflow: clip; }
+  .web.on #pane { display: block; position: absolute; inset: 0 auto 0 0; width: calc(var(--o) + var(--p) * var(--far)); overflow: hidden; overflow: clip; box-shadow: none; transform: translateX(calc((1 - var(--p)) * var(--far))); transition: transform var(--time) var(--ease), width 0s var(--time), background-color .4s; }
+  .web.on #open:is(.wide, :active) #pane { transition: transform var(--time) var(--ease), background-color .4s; }
+  .web.on #open:not(.wide):active #pane { background-color: rgb(255 255 255 / .24); transition: transform var(--time) var(--ease); }
+  @media (hover: hover) { .web.on #open:not(.wide, :active):hover #pane { background-color: rgb(255 255 255 / .13); } }
+  /* Its light: a whole one while it's round. Pulled, there's one end that slides, one that stays, and what's between them. */
+  .web.on #open::before, .web.on #open::after, .web.on #pane::before, .web.on #pane::after { content: ''; position: absolute; z-index: 1; inset: 0 auto 0 0; width: calc(var(--o) / 2); border: 0; background: var(--first) 0 0 / 100% 100%; pointer-events: none; opacity: 0; transition: opacity var(--swap); }
+  .web.on #open::before { inset: 0 calc(var(--o) / 2); width: auto; background-image: var(--middle); transform-origin: right; transform: scaleX(var(--p)); transition: transform var(--time) var(--ease), opacity var(--swap); }
+  .web.on #open::after { inset: 0 0 0 auto; background-image: var(--last); }
+  .web.on #pane::after { width: var(--o); background-image: var(--round); opacity: 1; }
+  .web.on #open:is(.wide, :active)::before, .web.on #open:is(.wide, :active)::after, .web.on #open:is(.wide, :active) #pane::before { opacity: 1; }
+  .web.on #open:is(.wide, :active) #pane::after { opacity: 0; }
+  /* The words stay where they are while the pane slides, so they move the other way inside it. */
+  .web.on #link { position: absolute; left: 0; width: calc(var(--full) - var(--o)); padding: 0 0 0 20px; transform: translateX(calc((var(--p) - 1) * var(--far))); visibility: hidden; transition: transform var(--time) var(--ease), visibility 0s var(--time); }
+  .web.on .wide #link { visibility: visible; transition: transform var(--time) var(--ease); }
+  .web.on #find { display: grid; position: absolute; right: 0; width: var(--o); height: var(--o); border-radius: 50%; z-index: 1; pointer-events: auto; }
   #find:focus-visible { outline-offset: -5px; }
   /* The handle of the magnifier gets longer and becomes one stroke of the cross. Its ring closes and the other stroke opens. */
   #find svg * { fill: none; stroke: currentColor; stroke-width: 2.4; transition: stroke-dasharray .34s var(--pull), stroke-dashoffset .34s var(--pull); }
@@ -305,16 +322,19 @@
   .wide .slash { stroke-dasharray: 16.4 40; }
   .web.on #open:has(#link:not(:placeholder-shown)) #find { visibility: hidden; }
   .web.on #play { height: 38px; }
-  .web.on #names { --cut: -16px; flex: 1; padding-block: 8px; margin-block: -8px; -webkit-mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); transition: --cut .42s var(--pull); }
-  .web.on:has(#open.wide) #names { --cut: calc(var(--full) - 34px); transition: --cut .7s var(--free-long); }
+  .web.on #names { --cut: -16px; flex: 1; padding-block: 8px; margin-block: -8px; -webkit-mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); transition: --cut .3s var(--pull); }
+  .web.on .wide ~ header #names { --cut: calc(var(--full) - 34px); transition: --cut .38s var(--pull); }
   .web.on #problem { margin: 0; text-wrap: pretty; }
   .web.on header { grid-area: head; padding: 20px calc(var(--side) + 64px) 12px var(--side); }
   .web.on main { grid-area: main / main / foot / main; }
+  .web.on main:not(.still)::after { height: max(80vh, 640px); } /* The same with a keyboard. */
   .web.on footer { grid-area: foot; }
   .web.on #away { grid-area: head / main / foot; position: static; }
   /* Not enough room for everything: no scraps of the title next to the open field, and no logo under the player. */
   @media (max-width: 1080px) {
     .web.on { --full: calc(100vw - var(--video) - 2 * var(--near) - 6px); }
+    .web.on #names { -webkit-mask: none; mask: none; transition: opacity .25s .1s; }
+    .web.on .wide ~ header #names { opacity: 0; transition: opacity .16s; }
   }
   @media (max-width: 1240px) {
     .web.on #source { display: none; }
@@ -322,7 +342,7 @@
   @media (max-width: 559px), (max-width: 859px) and (min-height: 421px) {
     .web.on { grid-template: "side" auto "head" auto "main" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); --video: 0px; --side: 20px; --near: 12px; }
     .web.on #web { padding: 0 0 4px; gap: 10px; }
-    .web.on #frame { width: 100%; max-width: calc(34vh * 16 / 9); min-width: 200px; margin: 0 auto; }
+    .web.on #frame { width: 100%; max-width: calc(34 * var(--vh) * 16 / 9); min-width: 200px; margin: 0 auto; }
     .web.on #problem { margin: 0 var(--side); }
     .web.on #open { margin-top: 2px; }
     .web.on #top { display: none; }
@@ -331,10 +351,12 @@
   }
   /* The letter the link went in is let go: on its way to its place next to the song it becomes a round o again.
      Its glass can't be pulled from there, so it does without on the way. */
-  #open { view-transition-name: field; }
+  .web:not(.on) #open, .on #pane { view-transition-name: field; }
+  .on #find { view-transition-name: sign; }
   ::view-transition-group(*) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3, .7, .2, 1); }
   ::view-transition-group(field) { border-radius: 99px; background: rgb(255 255 255 / .16); -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   ::view-transition-old(field) { display: none; }
+  ::view-transition-new(sign) { animation: appear .25s .35s backwards; }
   ::view-transition-new(field) { width: 100%; height: 100%; object-fit: contain; object-position: right; animation: none; }
   ::view-transition-old(root) { animation-duration: .25s; }
 
@@ -349,29 +371,29 @@
   @media (max-width: 359px) {
     #source { display: none; }
   }
-  /* Short: the lyrics matter most. */
+  /* Short: the lyrics matter most. A tall page with a keyboard over it (.covered) only seems short. */
   @media (max-height: 420px) {
-    body:not(.mini) header { padding-block: 10px 4px; }
-    body:not(.mini) #cover { --size: 40px; }
-    body:not(.mini) footer { padding-bottom: 8px; }
-    #panel { --o: 42px; --key: 36px; gap: 6px; }
-    #toggle svg { width: 25px; height: 25px; }
-    :is(#previous, #next) svg { width: 21px; height: 21px; }
-    main p, main.note p { font-size: clamp(20px, 5cqi, 34px); }
-    @container (max-width: 380px) { body:not(.mini) #length { display: none; } }
+    body:not(.mini, .covered) header { padding-block: 10px 4px; }
+    body:not(.mini, .covered) #cover { --size: 40px; }
+    body:not(.mini, .covered) footer { padding-bottom: 8px; }
+    body:not(.covered) #panel { --o: 42px; --key: 36px; grid-template: "track previous toggle next" var(--o) / minmax(0, 1fr) var(--key) var(--o) var(--key); gap: 6px; }
+    body:not(.covered) #toggle svg { width: 25px; height: 25px; }
+    body:not(.covered) :is(#previous, #next) svg { width: 21px; height: 21px; }
+    :where(body:not(.covered)) main p, :where(body:not(.covered)) main.note p { font-size: clamp(20px, 5cqi, 34px); }
+    @container (max-width: 380px) { body:not(.mini, .covered) #length { display: none; } }
   }
   /* A phone on its side: the video goes next to the lyrics, as on a computer. */
   @media (min-width: 560px) and (max-height: 420px) {
-    .web.on { --video: clamp(240px, 38vw, 500px); }
+    .web.on:where(:not(.covered)) { --video: clamp(240px, 38vw, 500px); }
     .web.on #web { padding: 12px 0 12px var(--side); gap: 10px; }
     .web.on #brand { display: none; }
   }
   @media (max-height: 150px) {
-    header { display: none; }
+    :root:not(.typing) header { display: none; }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    main p, #toggle *, #find *, .pill, #apps, #open, #link, #names, #panel > * { transition: none !important; }
+    main p, #toggle *, #find *, .pill, #apps, #open::before, #open::after, #pane, #pane::before, #pane::after, #link, #names, #panel > * { transition: none !important; }
     #panel > button:active { width: var(--o); }
     .open .back, main.note :is(p, i), .web.sung #open { animation: none !important; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
@@ -400,7 +422,7 @@
   <div id="frame"></div>
   <h2 id="pitch" aria-label="Every word as long as it’s sung."></h2>
   <form id="open">
-    <input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link">
+    <span id="slot"><span id="pane"><input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link"></span></span>
     <button type="button" id="find" aria-label="Play another song" title="Play another song" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stem" d="M6.2 6.2L20.4 20.4"/><circle class="ring" cx="10.4" cy="10.4" r="6.2"/><path class="slash" d="M17.8 6.2L6.2 17.8"/></svg></button>
     <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></button>
   </form>
@@ -1049,6 +1071,69 @@
     if (browsing) backAt = Math.min(scrolledAt + 5000, Math.max(backAt, Date.now() + 1200));
   });
 
+  // ---------- a keyboard on the screen ----------
+
+  const touch = matchMedia('(pointer: coarse)');
+
+  /**
+   * A keyboard covers the lower part of a page. But the browsers inside some apps, like Instagram's, make the page that
+   * much shorter instead: the start page shrinks to fit, and a song's video and lyrics are all laid out again while the
+   * search field is trying to open. So the page keeps its size, goes on under the keyboard, and only moves up if the
+   * field would be covered. Nothing else hears that anything changed. It's held as soon as someone goes to type: by the
+   * time a page is told that it's shorter, it has been laid out already.
+   */
+  let covered = null; // While a keyboard takes room: { gone, a promise for when it no longer does; done, to say so }.
+  function keepSize() {
+    const { body, documentElement: root } = document;
+    const link = $('link');
+    const way = () => (calm.matches ? 'instant' : 'smooth');
+    let wide = innerWidth, high = innerHeight;
+    let held = false;
+    let wait;
+    const uncover = () => {
+      covered?.done();
+      covered = null;
+    };
+    const hold = (on) => {
+      held = on;
+      root.classList.toggle('typing', on);
+      body.classList.toggle('covered', on && high > 420); // Where the style sheet's short windows begin.
+      body.style.height = on ? `${high}px` : '';
+      $('web').style.setProperty('--vh', on ? `${high / 100}px` : ''); // Only here, or every word would have to hear about it.
+      if (!on) uncover();
+    };
+    addEventListener('resize', (e) => {
+      const typing = document.activeElement === link;
+      if (!touch.matches || !(held || typing) || innerWidth !== wide || innerHeight > high) { // Really another size.
+        if (held) hold(false);
+        [wide, high] = [innerWidth, innerHeight];
+        return;
+      }
+      e.stopImmediatePropagation();
+      if (!held) hold(true);
+      if (innerHeight === high) return uncover();
+      if (!covered) {
+        covered = {};
+        covered.gone = new Promise((done) => { covered.done = done; });
+      }
+      const hidden = $('open').getBoundingClientRect().bottom + 64 - innerHeight; // With a little of what's below it.
+      if (typing && hidden > 0) scrollBy({ top: hidden, behavior: way() });
+    }, true);
+    link.addEventListener('focus', () => {
+      clearTimeout(wait);
+      if (touch.matches && !held) hold(true);
+    });
+    link.addEventListener('blur', () => {
+      if (!held) return;
+      scrollTo({ top: 0, behavior: way() });
+      wait = setTimeout(() => {
+        hold(false);
+        if (innerHeight !== high) dispatchEvent(new Event('resize')); // It wasn't a keyboard that took the room.
+      }, 700);
+    });
+  }
+  if (onWeb) keepSize(); // Before anything else listens for a change of size.
+
   // ---------- floating window ----------
 
   const parts = [$('bg'), document.querySelector('header'), box, document.querySelector('footer')];
@@ -1183,8 +1268,8 @@
         leave = null;
         if (field.closest('#web')) { // Out of the letter and next to the title it's a piece of glass.
           $('web').after(field);
-          field.classList.add('glass');
-          liquid(field, { round: true });
+          $('pane').classList.add('glass');
+          liquid($('pane'), { slot: field });
         }
         widen(false);
         document.body.classList.add('on');
@@ -1193,7 +1278,8 @@
         showState();
         replace();
       };
-      if (leave && document.startViewTransition && !calm.matches) document.startViewTransition(go);
+      // A keyboard that's still closing would cut it short.
+      if (leave && document.startViewTransition && !calm.matches) Promise.resolve(covered?.gone).then(() => document.startViewTransition(go));
       else go();
       history.replaceState(null, '', `?${new URLSearchParams({ ...(link.video && { v: link.video }), ...(link.list && { list: link.list }) })}`);
       youtube.play(link).catch((error) => problem(error.message));
@@ -1214,6 +1300,7 @@
           const results = `https://www.youtube.com/results?${new URLSearchParams({ search_query: typed })}`;
           $('problem').append(Object.assign(make('a', '', `Look for “${typed}” on YouTube`), { href: results, target: '_blank', rel: 'noopener' }), ', then copy the song’s link and paste it here.');
         }
+        if (leave && touch.matches) $('link').blur(); // The keyboard is over what we just said.
         return;
       }
       $('link').value = '';

@@ -40,7 +40,9 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 - **On the start page the field isn't glass.** It's the hole of the letter and shows the ground as it is. Bent, the tongue's edge became a loose stripe.
 - **Keep the lens flat.** A round one turns letters into rows of blobs and cells, which some people can't stand to look at. For the same reason, no more small round buttons than there are now.
 - What holds the filter has no size, or it catches the clicks meant for the button under it.
-- Glass can't see through a parent that is clipped, masked or see-through. Clip the pane itself.
+- Glass can't see through a parent that has a `clip-path`, a mask or less than full opacity. A round `overflow: clip` is fine.
+- **What opens during a song slides.** Move it with `transform` and fade it with `opacity`: the graphics card does those by itself. A width or a mask that changes is laid out and painted again for every frame, in between the lyrics, and stutters on a phone. The search field gets its length at once and slides out of its round end.
+- **A keyboard can make the page shorter.** The browsers inside apps like Instagram do that, and the headline shrank until its o was a slit. `keepSize()` holds the page as it was. So heights on the website go by `--vh`, not `vh`, and what's only for short windows leaves out `.covered`.
 - **Never set `style.cssText` on glass.** Its filter is an inline style and would be wiped.
 - Only Chromium can bend: check that the plain version looks right too.
 - Hindi and other scripts have marks above the line. Anything that clips or masks a line of text needs room for them, song titles too.
@@ -53,6 +55,6 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 
 ## Before it's done
 
-Look at it with: a bright, a dark and a grey cover, and none; a duet; lyrics without word times, without any times, and none at all; Hindi, Japanese and Arabic; 320 px, a phone, a short window and the floating one; reduced motion; the typeface missing. Keep every frame under 20 ms at 2880 by 1620.
+Look at it with: a bright, a dark and a grey cover, and none; a duet; lyrics without word times, without any times, and none at all; Hindi, Japanese and Arabic; 320 px, a phone, one with its keyboard up, a short window and the floating one; reduced motion; the typeface missing. Keep every frame under 20 ms at 2880 by 1620.
 
 `npm test` checks what a machine can see (`design.test.js`): one typeface, no stray colours, blur, shadows or borders, nothing that fades in while it moves. When someone corrects the design, add the rule and its reason here, and to that test if a machine can see it.
