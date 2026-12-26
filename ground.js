@@ -1,14 +1,12 @@
-// What's behind the words: the song's cover, cut into a few flat shapes and then held. It's treated the way a sung
-// vowel is: a thin slice of it is pulled sideways until it fills the window. Which slice depends on how far the song
-// has got.
+// What's behind the words: the song's cover, cut into a few flat shapes. It's never stretched: it stays whole, larger
+// than the window, and slides sideways as the song goes on, the way time runs here.
 
 import { breathe } from './lib.js';
 
-const SLICES = 16;           // How many times wider than the window a held cover is.
-const WIDE = 48, HIGH = 160; // A cover is cut on a grid of this size...
-const FINE = 64, TALL = 8;   // ...and printed this many times finer. It's pulled wide, so it needs the most in that direction.
+const WIDE = 144, HIGH = 144; // A cover is cut on a grid of this size...
+const FINE = 14, TALL = 14; // ...and printed this many times finer.
+const WIDER = 1.3;          // At least this much wider than the window, so it has room to slide.
 const COLOURS = 6;
-const PULL_MS = 1500;
 
 // ---------- colour (OKLab, where equal steps look equal) ----------
 
@@ -90,7 +88,7 @@ function sumUp(lab) {
   return { colours: each.map((c) => [...colours.subarray(c * 3, c * 3 + 3)]), shares: each.map((c) => sums[c * 4 + 3] / points), which };
 }
 
-/** Bits and pieces go: every point takes the most common colour around it, looking further up and down than sideways. */
+/** Bits and pieces go: every point takes the most common colour within `reach` of it. */
 function tidy(which, reach) {
   const out = new Uint8Array(which.length);
   const count = new Uint16Array(COLOURS);
@@ -98,7 +96,7 @@ function tidy(which, reach) {
     count.fill(0);
     const row = (y, sign) => {
       if (y < 0 || y >= HIGH) return;
-      for (let near = Math.max(0, x - 1); near <= Math.min(WIDE - 1, x + 1); near++) count[which[y * WIDE + near]] += sign;
+      for (let near = Math.max(0, x - reach); near <= Math.min(WIDE - 1, x + reach); near++) count[which[y * WIDE + near]] += sign;
     };
     for (let y = 0; y < reach; y++) row(y, 1);
     for (let y = 0; y < HIGH; y++) {
@@ -131,26 +129,27 @@ function even(field, step, reach) {
   }
 }
 
-/** How deep every point is inside the shapes of one colour, counted up and down; below zero is how far outside. */
+/** How deep every point is inside the shapes of one colour, counted along rows and columns; below zero is how far outside. */
 function depth(which, colour) {
   const deep = new Float32Array(which.length);
-  for (let x = 0; x < WIDE; x++) {
-    for (const step of [1, -1]) {
+  const seen = new Uint8Array(which.length);
+  const lines = [...Array.from({ length: WIDE }, (_, x) => [x, WIDE, HIGH]), ...Array.from({ length: HIGH }, (_, y) => [y * WIDE, 1, WIDE])];
+  for (const [first, step, count] of lines) {
+    for (const back of [false, true]) {
       let run = 0;
-      for (let n = 0, y = step > 0 ? 0 : HIGH - 1; n < HIGH; n++, y += step) {
-        const i = y * WIDE + x;
+      for (let n = 0; n < count; n++) {
+        const i = first + (back ? count - 1 - n : n) * step;
         const inside = which[i] === colour;
         if (!n) run = inside ? FAR : -FAR; // What touches the edge of the picture goes on outside it.
         else if (inside) run = run > 0 ? Math.min(FAR, run + 1) : 0.5;
         else run = run < 0 ? Math.max(-FAR, run - 1) : -0.5;
-        deep[i] = step > 0 ? run : inside ? Math.min(deep[i], run) : Math.max(deep[i], run);
+        deep[i] = !seen[i]++ ? run : inside ? Math.min(deep[i], run) : Math.max(deep[i], run);
       }
     }
   }
-  // So edges run in long, clean lines, level ones as well as upright ones.
+  // So edges run in long, clean lines.
   even(deep, 1, 2);
-  even(deep, WIDE, 4);
-  even(deep, WIDE, 4);
+  even(deep, WIDE, 2);
   return deep;
 }
 
@@ -171,13 +170,18 @@ function trim(piece, mine, other) {
 }
 
 /** Print the shapes, each in its ink. The deepest ink at a place wins, and depth runs straight from point to point. `best` is which one that is. */
-function print(which, inks) {
-  const depths = inks.map((_, ink) => depth(which, ink));
+async function print(which, inks) {
+  const depths = [];
+  for (let ink = 0; ink < inks.length; ink++) {
+    depths.push(depth(which, ink));
+    await breathe();
+  }
   const best = new Uint8Array(which.length);
   for (let ink = 1; ink < COLOURS; ink++) for (let i = 0; i < best.length; i++) if (depths[ink][i] > depths[best[i]][i]) best[i] = ink;
   const shapes = inks.map(() => new Path2D());
   const corner = (x, y) => [x * FINE, y * TALL, ...depths.map((deep) => deep[y * WIDE + x])];
   for (let x = 0; x < WIDE - 1; x++) {
+    if (x % 24 === 23) await breathe(); // A song is playing: never hold it up for long.
     let since = 0;
     for (let y = 0; y < HIGH - 1; y++) {
       const i = y * WIDE + x, ink = best[i];
@@ -231,8 +235,8 @@ function withoutBars(picture) {
   return [left * wide, top * high, (1 - left - right) * wide, (1 - top - bottom) * high];
 }
 
-/** A cover, or our own when there's none, ready to be held. */
-async function hold(picture) {
+/** A cover, or our own when there's none, ready to slide. `box` is the window's size. */
+async function hold(picture, box) {
   const grid = Object.assign(document.createElement('canvas'), { width: WIDE, height: HIGH });
   const g = grid.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
@@ -250,16 +254,28 @@ async function hold(picture) {
   await breathe();
   const { colours, which, shares } = sumUp(lab);
   const inks = toInks(colours, shares);
-  const tidied = tidy(tidy(tidy(which, 5), 6), 6);
+  const tidied = tidy(tidy(which, 1), 1);
   await breathe();
-  const { canvas, best } = print(tidied, inks);
+  const { canvas, best } = await print(tidied, inks);
+  let sized = 0;
+  const side = () => Math.max(box.high, box.wide * WIDER);
   return {
     el: canvas,
-    look: (slices, at) => { canvas.style.transform = `translateX(${(-(slices - 1) * at * 100).toFixed(3)}%) scaleX(${slices.toFixed(4)})`; },
+    look(at) {
+      const now = side();
+      if (now !== sized) Object.assign(canvas.style, { width: `${now}px`, height: `${now}px` });
+      sized = now;
+      canvas.style.transform = `translate(${(-(now - box.wide) * at).toFixed(1)}px, ${((box.high - now) / 2).toFixed(1)}px)`;
+    },
     // The ink that says most about the cover: colourful, and plenty of it.
     main: inks.reduce((a, b) => (b.chroma * b.share ** 0.5 > a.chroma * a.share ** 0.5 ? b : a)),
     // The ones along the top and the bottom of what's shown when the song is at `at`.
-    ends: (at) => [0, HIGH - 1].map((row) => inks[best[row * WIDE + Math.round(((SLICES - 1) * at + 0.5) / SLICES * (WIDE - 1))]]),
+    ends(at) {
+      const now = side();
+      const x = Math.round(((now - box.wide) * at + box.wide / 2) / now * (WIDE - 1));
+      const top = (now - box.high) / 2 / now;
+      return [top, 1 - top].map((y) => inks[best[Math.min(HIGH - 1, Math.round(y * (HIGH - 1))) * WIDE + x]]);
+    },
   };
 }
 
@@ -267,29 +283,38 @@ async function hold(picture) {
 
 /**
  * Shapes in a square of 100 by 100, back to front. The lips lie over the tongue, with a hole for the opening.
- * The start page moves the picture up or down a little, so it goes on above and below the square.
+ * On the start page the picture is larger than the window and moves, so what's behind the mouth goes on all round.
  */
 const LIPS = 'M2 50C16 30 32 15 42 16C46 16 48 19 50 19C52 19 54 16 58 16C68 15 84 30 98 50C86 76 68 89 50 89C32 89 14 76 2 50Z';
 const MOUTH = [
-  ['M0-40H100V140H0Z', '#470a1e'],
-  ['M-20 19C16 1 84 1 120 19V92C84 110 16 110-20 92Z', '#6d1230'],
+  ['M-100-40H200V140H-100Z', '#470a1e'],
+  ['M-100 19H-20C16 1 84 1 120 19H200V92H120C84 110 16 110-20 92H-100Z', '#6d1230'],
   [LIPS, '#23040f'],
   ['M17 68C20 55 28 48.2 38 48.2C45 48.2 48.5 48.6 50 51C51.5 48.6 55 48.2 62 48.2C72 48.2 80 55 83 68C74 80 62 84 50 84C38 84 26 80 17 68Z', '#d9566a'],
   [`${LIPS}M12 50C24 37 36 30 50 30C64 30 76 37 88 50C80 68 66 77 50 77C34 77 20 68 12 50Z`, '#c02746'],
 ];
 export const TONGUE = 48.2; // Where the edge of the tongue is, where it's level.
 
-/** At full colour and with sharp edges at any size, for the start page. `up` is in hundredths of the height. */
-function mouth() {
+/**
+ * At full colour and with sharp edges at any size, for the start page. It's as tall as the window, or as wide as a wide
+ * one, so it's cut off by the edges. `moved` from 0 to 1 slides it from its left corner to `at` of the way across.
+ * `up` lifts it, in hundredths of the height of the window.
+ */
+function mouth(box) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  el.setAttribute('preserveAspectRatio', 'none');
   el.innerHTML = MOUTH.map(([shape, colour]) => `<path d="${shape}" fill="${colour}" fill-rule="evenodd"/>`).join('');
-  return { el, look: (slices, at, up = 0) => el.setAttribute('viewBox', `${((100 - 100 / slices) * at).toFixed(3)} ${up.toFixed(2)} ${(100 / slices).toFixed(3)} 100`) };
+  return {
+    el,
+    look(moved, at, up = 0) {
+      const larger = Math.max(1, box.wide / box.high);
+      const [tall, across] = [100 / larger, (100 / larger) * box.wide / box.high];
+      const from = -8 + (116 - across) * at * moved;
+      el.setAttribute('viewBox', `${from.toFixed(3)} ${(TONGUE - (TONGUE - up) / larger).toFixed(3)} ${across.toFixed(3)} ${tall.toFixed(3)}`);
+    },
+  };
 }
 
 // ---------- on the page ----------
-
-const settled = (x) => 1 - (1 - x) ** 4;
 
 /** `onEnds` hears which colours are along the top and the bottom edge whenever one changes, for what's above and below the page. */
 export function createGround(holder, calm, onEnds) {
@@ -297,6 +322,14 @@ export function createGround(holder, calm, onEnds) {
   let scene = null;
   let asked = 0;
   let ends = [];
+  const box = { wide: holder.clientWidth || innerWidth, high: holder.clientHeight || innerHeight };
+  new ResizeObserver(([{ contentRect }]) => {
+    if (!contentRect.width || !contentRect.height) return;
+    [box.wide, box.high] = [contentRect.width, contentRect.height];
+    if (!scene?.slides) return;
+    scene.look(at);
+    lookUp();
+  }).observe(holder);
 
   function lookUp() {
     const inks = scene.ends?.(at);
@@ -305,24 +338,13 @@ export function createGround(holder, calm, onEnds) {
     onEnds(...inks.map((ink) => ink.rgb));
   }
 
-  /** Put a scene over the one before it. It starts nearly whole and is pulled wide. */
+  /** Put a scene over the one before it. */
   function show(next) {
     const old = [...holder.children];
     scene = next;
+    next.slides = true;
     holder.append(next.el);
-    if (!old.length || calm.matches) next.slices = SLICES;
-    else {
-      const start = performance.now();
-      next.slices = 1.3;
-      const pull = () => {
-        const done = Math.min(1, (performance.now() - start) / PULL_MS);
-        next.slices = 1.3 * (SLICES / 1.3) ** settled(done); // Each moment as many times wider as the last.
-        next.look(next.slices, at);
-        if (done < 1 && next.el.isConnected) next.el.ownerDocument.defaultView.requestAnimationFrame(pull);
-      };
-      pull();
-    }
-    next.look(next.slices, at);
+    next.look(at);
     lookUp();
     if (!old.length) return;
     next.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm.matches ? 700 : 260, easing: 'ease-out' });
@@ -333,22 +355,22 @@ export function createGround(holder, calm, onEnds) {
     /** A cover, or null for our own. Gives back its main ink, or nothing if another cover was asked for since. */
     async cover(picture) {
       const mine = ++asked;
-      const next = await hold(picture);
+      const next = await hold(picture, box);
       if (mine !== asked) return null;
       show(next);
       return next.main;
     },
     /** The start page moves this one itself, with look(). */
     mouth() {
-      scene = mouth();
+      scene = mouth(box);
       holder.replaceChildren(scene.el);
       return scene;
     },
     /** How far the song has got, from 0 to 1. */
     place(x) {
-      if (x === at || !scene?.slices) return;
+      if (x === at || !scene?.slides) return;
       at = x;
-      scene.look(scene.slices, at);
+      scene.look(at);
       lookUp();
     },
     /** Call after moving to another window: a canvas isn't shown there until it's drawn on again. One point is enough. */

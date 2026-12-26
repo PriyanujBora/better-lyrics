@@ -1,5 +1,5 @@
 // The website's start page: a headline that's sung like a line of a song, by the same code. Its long o is where the
-// link goes. Behind it is a singing mouth, whole at first and pulled wide by that same o.
+// link goes. Behind it is a singing mouth, larger than the window, that slides sideways while that same o is held.
 import { TONGUE } from './ground.js';
 import { makeWord, measure, pull, sing } from './hold.js';
 
@@ -8,8 +8,7 @@ const SUNG = { Every: 330, word: 430, as: 200, long: 1600, 'it’s': 250, 'sung.
 const WIDE = [['Every', 'word'], ['as', 'long'], ['as', 'it’s', 'sung.']];
 const NARROW = [['Every'], ['word', 'as'], ['long'], ['as', 'it’s'], ['sung.']];
 
-const SLICES = 9;        // How far the mouth is pulled...
-const REST = 0.36;       // ...and which part of it stays in view.
+const REST = 0.36;       // How far across the mouth slides.
 const EM_PER_SECOND = 1.6;
 const FIELD = { left: 0.172, right: 0.137, top: 0.539, height: 0.335 }; // In the o, in ems. It lies a little way over the stroke.
 
@@ -30,7 +29,7 @@ export function startFront({ pitch, field, ground, calm }) {
   let left = false;
   let hinted = 0;     // How wide the field was when its hint was chosen.
 
-  const look = (slices) => mouth.look(slices, at, up);
+  const look = (moved) => mouth.look(moved, at, up);
   const words = () => rows.flatMap((row) => row.parts);
   const long = () => words().find((part) => part.text === 'long');
 
@@ -99,7 +98,7 @@ export function startFront({ pitch, field, ground, calm }) {
     input.placeholder = pen.measureText(hint).width < input.clientWidth ? hint : 'YouTube link';
   }
 
-  /** The end of the song: every word lit, the o full, the mouth pulled wide. */
+  /** The end of the song: every word lit, the o full, the mouth moved over. */
   function finish() {
     from = null;
     for (const part of words()) {
@@ -107,7 +106,7 @@ export function startFront({ pitch, field, ground, calm }) {
       sing(part, Infinity);
       pull(part, (part.extra + part.back) / size * 100);
     }
-    look(SLICES);
+    look(1);
     place();
     body.classList.add('sung');
   }
@@ -120,7 +119,7 @@ export function startFront({ pitch, field, ground, calm }) {
       const ms = now - from;
       for (const part of words()) sing(part, ms);
       const o = long();
-      look(SLICES ** (o.extra ? o.hold * size / 100 / o.extra : 1));
+      look(o.extra ? Math.min(1, o.hold * size / 100 / o.extra) : 1);
       if (ms > o.endMs && !body.classList.contains('sung')) { // Once: finding its place makes the page lay itself out.
         place();
         body.classList.add('sung');
@@ -173,7 +172,7 @@ export function startFront({ pitch, field, ground, calm }) {
     }
     if (pressed) { // Time only passes while something is sung.
       at += seconds * 0.05;
-      mouth.look(SLICES, 0.5 - 0.5 * Math.cos(Math.acos(1 - 2 * REST) + (at - REST) * Math.PI), up);
+      mouth.look(1, 0.5 - 0.5 * Math.cos(Math.acos(1 - 2 * REST) + (at - REST) * Math.PI), up);
     }
     // The field is away while the o around it changes.
     const open = long().row.parts.every((part) => !part.back);
@@ -203,7 +202,7 @@ export function startFront({ pitch, field, ground, calm }) {
       build();
       for (const part of words()) part.el.parentNode.classList.replace('live', 'done');
       body.classList.add('plain');
-      look(SLICES);
+      look(1);
       return;
     }
     fit();
@@ -215,11 +214,11 @@ export function startFront({ pitch, field, ground, calm }) {
     addEventListener('pointerdown', hurry);
     addEventListener('keydown', hurry);
     if (calm.matches) return finish();
-    look(1);
+    look(0);
     from = performance.now() + 400;
     run();
   }
-  look(calm.matches ? SLICES : 1);
+  look(calm.matches ? 1 : 0);
   start();
 
   /** Call when a song takes over. */

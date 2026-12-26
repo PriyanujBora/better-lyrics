@@ -15,7 +15,7 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 | --- | --- | --- |
 | Letters | Only the held vowel gets longer, and its strokes keep their thickness (`HOLD` in `held.woff2`, `hold.js`). Never `scaleX` on text. | Scaled letters look squashed; held ones look sung. |
 | Finished words | Keep the length they were sung at. | The page becomes a record of the performance. |
-| Ground | The song's cover in six flat inks with clean edges, a thin slice of it pulled wide (`ground.js`). No blur, no gradients. | A blurred cover is what every player has. |
+| Ground | The song's cover in six flat inks with clean edges, whole and larger than the window, sliding sideways as the song goes on (`ground.js`). On the start page the mouth slides while the long o is held. No blur, no gradients, never stretched. | A blurred cover is what every player has. A stretched one was only stripes and looked broken. |
 | No cover | Our own: a singing mouth. The icon is the same mouth, whose lips are the letter o. | |
 | Colour | Only from the cover. White is sung, 46% white isn't yet. No accent colour. | Colour means "this song", brightness means "now". |
 | Glass | Only what can be pressed, in the shape of an o or a held o. Flat and clear in the middle, soft behind text, and it bends what's behind it at its rim (`glass.js`). It gives way when pressed and springs back. | Glass on everything means nothing. |
@@ -32,6 +32,7 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 ## Never
 
 - Cards, panels with borders, or boxes around text
+- A picture stretched out of its shape
 - Blurred colour blobs, gradient text, glows, or a second typeface
 - Things that fade in while rising, bounce, or move while nothing is sung
 - Labels for what the page already shows ("Intro", "Now playing")

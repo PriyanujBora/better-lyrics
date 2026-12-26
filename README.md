@@ -14,7 +14,7 @@ All three show the same page. What differs is where the song and its position co
 | `lib.js` | The logic behind that, with tests in `lib.test.js` |
 | `letters.js` | Songs that are written in several alphabets: which one you can read, and the best times for it (tests in `letters.test.js`) |
 | `hold.js` | Makes a word as long as it's sung: which letter is held, and by how much (tests in `hold.test.js`) |
-| `ground.js` | What's behind the words: the cover, cut into flat shapes and pulled wide |
+| `ground.js` | What's behind the words: the cover, cut into flat shapes, sliding sideways as the song goes on |
 | `glass.js` | The liquid glass: how it bends light |
 | `front.js` | The website's start page |
 | `held.woff2`, `font` | The typeface, and the script that makes it |
