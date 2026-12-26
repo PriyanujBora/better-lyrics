@@ -10,6 +10,7 @@
 <link rel="preload" href="held.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="engine.js">
 <link rel="modulepreload" href="lib.js">
+<link rel="modulepreload" href="letters.js">
 <link rel="modulepreload" href="glass.js">
 <link rel="modulepreload" href="ground.js">
 <link rel="modulepreload" href="hold.js">
@@ -27,7 +28,7 @@
   /* These belong to one element. If its children had to hear about them too, every frame would cost more. */
   @property --x { syntax: '*'; inherits: false; }
   @property --edge { syntax: '*'; inherits: false; }
-  :root { color-scheme: dark; -webkit-tap-highlight-color: transparent; --side: clamp(20px, 6.2vw, 104px); --near: var(--side); --pull: cubic-bezier(.2, .85, .25, 1);
+  :root { color-scheme: dark; -webkit-tap-highlight-color: transparent; --side: clamp(20px, 6.2vw, 104px); --near: var(--side); --pull: cubic-bezier(.2, .85, .25, 1); --turn: cubic-bezier(.3, .2, .1, 1);
     /* A hundredth of the page's height, whatever a keyboard takes: see keepSize(). */
     --vh: 1vh;
     /* Something that was held, let go: it springs back. */
@@ -40,6 +41,10 @@
   :is(button, a, summary):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   a { color: inherit; }
   svg { width: 24px; height: 24px; display: block; fill: currentColor; }
+  /* A sign that turns into another. It's made of pieces that only slide, slant and get longer, 24 of --u wide. The graphics
+     card moves those by itself, so nothing on the page can make it stutter. */
+  .sign { --u: calc(1px * var(--sign, 24) / 24); display: block; position: relative; width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+  .sign span { position: absolute; transition: transform .3s var(--turn); }
   i { font-style: normal; font-variation-settings: 'HOLD' var(--h); }
 
   /* ---- behind everything: the cover, held (ground.js) ---- */
@@ -50,8 +55,7 @@
   /* ---- glass: only what can be pressed. glass.js bends what's behind it where the browser can, and draws its light ----
      Every pane is an o, --o high, or an o that's held. Its light is drawn once and pulled as long as the pane is, by its middle. */
   .glass { position: relative; height: var(--o); border-radius: 99px; background: rgb(255 255 255 / .07); -webkit-backdrop-filter: blur(9px) saturate(1.3) brightness(1.15); backdrop-filter: blur(9px) saturate(1.3) brightness(1.15); box-shadow: 0 6px 22px rgb(0 0 0 / .15); }
-  .glass::before { content: ''; position: absolute; inset: 0; pointer-events: none; border: 0 solid; border-image: var(--light) 64 fill / calc(var(--o) / 2) stretch; }
-  #panel > button::before { border-image-source: var(--round); }
+  .glass::before { content: ''; position: absolute; inset: 0; pointer-events: none; border: 0 solid; border-image: var(--round, var(--light)) 64 fill / calc(var(--o) / 2) stretch; }
 
   /* ---- song ---- */
   header { grid-area: 1 / 1; display: flex; align-items: center; gap: 16px; padding: 24px var(--side) 12px; min-width: 0; }
@@ -130,7 +134,6 @@
   main:not(.still) p.rest.open, main:not(.still) p.rest.music { display: block; }
   .rest svg { width: 1em; height: 1em; overflow: visible; opacity: var(--dim); transition: opacity .4s ease-out; }
   .rest.now svg, .rest.past svg { opacity: 1; }
-  .rest.right svg { margin-inline-start: auto; }
 
   /* ---- player: a long o for the song, and round ones to go back, play and go on ---- */
   footer { grid-area: 3 / 1; container-type: inline-size; position: relative; z-index: 1; padding: 0 var(--near) 24px; pointer-events: none; }
@@ -144,19 +147,24 @@
   #toggle { grid-area: toggle; }
   #next { grid-area: next; }
   :is(#previous, #next) { --o: var(--key); }
-  /* Glass gives way under a finger and springs back. */
-  #panel > button { width: var(--o); touch-action: manipulation; transition: width .8s var(--free), background-color .4s; }
-  #panel > button:active { width: calc(var(--o) + 12px); background-color: rgb(255 255 255 / .2); transition-duration: .14s; transition-timing-function: ease-out; }
+  /* Glass gives way under a finger, wider and flatter like a drop, and springs back. */
+  #panel > button { width: var(--o); touch-action: manipulation; transition: transform .8s var(--free), background-color .4s; }
+  #panel > button:active { transform: scale(1.17, .95); background-color: rgb(255 255 255 / .2); transition-duration: .14s; transition-timing-function: ease-out; }
   /* A bar means another song. Without one, it's a line back or on. */
   #panel .line, .lines .song { display: none; }
   .lines .line { display: block !important; }
   @media (hover: hover) { :is(#panel > button, #pop):hover { background-color: rgb(255 255 255 / .13); } }
   #time, #length { font-feature-settings: 'tnum'; white-space: nowrap; }
-  #toggle svg { width: 30px; height: 30px; }
-  /* One opens as the other closes. */
-  #toggle :is(.play, .pause) { transform-origin: center; transition: transform .28s var(--pull); }
-  #toggle .pause, #toggle.playing .play { transform: scaleX(0); }
-  #toggle.playing .pause { transform: none; }
+  /* Two bars. To say play, they close up while two slanted cuts, one from above and one from below, take their corners off. */
+  #toggle .sign { --sign: 30; }
+  .cut { overflow: hidden; overflow: clip; transform-origin: calc(2 * var(--u)) 0; }
+  .sign > .cut { inset: calc(4.25 * var(--u)) calc(3 * var(--u)) calc(4.25 * var(--u)) calc(5 * var(--u)); transform: skewY(30.8deg); }
+  .cut > .cut { inset: 0; transform: skewY(-30.8deg) skewY(-30.8deg); }
+  .bar { inset: -80% auto -80% calc(1 * var(--u)); width: calc(4.2 * var(--u)); background: currentColor; transform-origin: 0 0; transform: translateX(calc(1 * var(--u))) scaleX(1.667); }
+  .bar + .bar { left: calc(8.8 * var(--u)); transform: translateX(calc(-.8 * var(--u))) scaleX(1.667); }
+  .playing .cut { transform: skewY(0deg); }
+  .playing .cut > .cut { transform: skewY(0deg) skewY(0deg); }
+  .playing .bar { transform: none; }
   /* The line and its circle are painted together as one shape, so they can't drift apart or differ in colour.
      The slider is 6px wider on each side so the circle's middle travels the exact length of the line. */
   #seek {
@@ -204,14 +212,14 @@
   .mini main.still:not(.note) p { font-size: 15px; }
   .mini footer { position: absolute; inset: auto 0 0; padding: 0 8px 8px; }
   .mini #panel { --o: 42px; --key: 36px; gap: 6px; }
-  .mini #toggle svg { width: 25px; height: 25px; }
+  .mini #toggle .sign { --sign: 25; }
   .mini #track { padding: 0 15px; gap: 11px; font-size: 13px; }
   .mini #pop { width: 32px; height: 32px; }
   .mini #pop svg { width: 18px; height: 18px; }
   @container (max-width: 340px) { .mini #length { display: none; } }
   @container (max-width: 290px) { .mini #time { display: none; } }
   /* Each opens sideways from its own middle: glass can't see through anything that's cut off as a whole. */
-  .mini #panel > * { clip-path: inset(0 50% round 99px); visibility: hidden; transition: clip-path .4s var(--pull), visibility 0s .4s, background-color .4s; }
+  .mini #panel > * { clip-path: inset(0 50% round 99px); visibility: hidden; transition: clip-path .4s var(--pull), visibility 0s .4s, transform .8s var(--free), background-color .4s; }
   .mini:hover #panel > *, .mini footer:has(:focus-visible) #panel > * { clip-path: inset(0 0 round 99px); visibility: visible; transition-delay: 0s; }
   .mini #bar { display: block; height: 3px; transition: opacity .2s; }
   .mini:hover #bar, .mini footer:has(:focus-visible) #bar { opacity: 0; }
@@ -292,38 +300,45 @@
      --p is how far it's pulled, from 0 to 1. The pane gets its length at once and then slides out of the round end that cuts
      it off. The graphics card does that by itself, so it's smooth however busy the page is; a pane that's really made longer is laid out for every frame. */
   #slot, #pane { display: contents; }
-  .web.on #open { --o: 48px; --far: calc(var(--full) - var(--o)); --p: 0; --time: .3s; --ease: var(--pull); --swap: .1s .2s; grid-area: head; position: relative; z-index: 2; place-self: center end; margin: 8px calc(var(--near) + 3px) 0 0; width: var(--full); height: var(--o); font-size: 16px; pointer-events: none; }
-  .web.on #open:active { --p: .03; --time: .14s; --ease: ease-out; --swap: 0s; }
-  .web.on #open.wide { --p: 1; --time: .38s; --ease: var(--pull); --swap: 0s; pointer-events: auto; }
+  #rim { display: none; }
+  .web.on #open { --o: 48px; --far: calc(var(--full) - var(--o)); --p: 0; --time: .32s; --ease: var(--turn); grid-area: head; position: relative; z-index: 2; place-self: center end; margin: 8px calc(var(--near) + 3px) 0 0; width: var(--full); height: var(--o); font-size: 16px; pointer-events: none; }
+  .web.on #open:not(.shut, .wide):active { --p: .03; --time: .14s; --ease: ease-out; }
+  .web.on #open.wide { --p: 1; --time: .4s; pointer-events: auto; }
   .web.on #slot { display: block; position: absolute; inset: 0; border-radius: 99px; overflow: hidden; overflow: clip; }
   .web.on #pane { display: block; position: absolute; inset: 0 auto 0 0; width: calc(var(--o) + var(--p) * var(--far)); overflow: hidden; overflow: clip; box-shadow: none; transform: translateX(calc((1 - var(--p)) * var(--far))); transition: transform var(--time) var(--ease), width 0s var(--time), background-color .4s; }
-  .web.on #open:is(.wide, :active) #pane { transition: transform var(--time) var(--ease), background-color .4s; }
-  .web.on #open:not(.wide):active #pane { background-color: rgb(255 255 255 / .24); transition: transform var(--time) var(--ease); }
+  .web.on #open:is(.wide, :not(.shut):active) #pane { transition: transform var(--time) var(--ease), background-color .4s; }
+  .web.on #open:not(.wide, .shut):active #pane { background-color: rgb(255 255 255 / .24); transition: transform var(--time) var(--ease); }
   @media (hover: hover) { .web.on #open:not(.wide, :active):hover #pane { background-color: rgb(255 255 255 / .13); } }
-  /* Its light: a whole one while it's round. Pulled, there's one end that slides, one that stays, and what's between them. */
-  .web.on #open::before, .web.on #open::after, .web.on #pane::before, .web.on #pane::after { content: ''; position: absolute; z-index: 1; inset: 0 auto 0 0; width: calc(var(--o) / 2); border: 0; background: var(--first) 0 0 / 100% 100%; pointer-events: none; opacity: 0; transition: opacity var(--swap); }
-  .web.on #open::before { inset: 0 calc(var(--o) / 2); width: auto; background-image: var(--middle); transform-origin: right; transform: scaleX(var(--p)); transition: transform var(--time) var(--ease), opacity var(--swap); }
-  .web.on #open::after { inset: 0 0 0 auto; background-image: var(--last); }
-  .web.on #pane::after { width: var(--o); background-image: var(--round); opacity: 1; }
-  .web.on #open:is(.wide, :active)::before, .web.on #open:is(.wide, :active)::after, .web.on #open:is(.wide, :active) #pane::before { opacity: 1; }
-  .web.on #open:is(.wide, :active) #pane::after { opacity: 0; }
+  /* Its light slides along with it, at full length from the start, and is cut off (#rim) where the round end begins: that end
+     stays. Both are there twice, as light falls on a round one (::before) and on a long one (::after). One fades into the other. */
+  .web.on #pane::before { content: none; }
+  .web.on #rim { display: block; position: absolute; z-index: 1; inset: 0 calc(var(--o) / 2) 0 0; overflow: hidden; overflow: clip; pointer-events: none; }
+  .web.on :is(#rim, #open)::before, .web.on :is(#rim, #open)::after { content: ''; position: absolute; pointer-events: none; transition: transform var(--time) var(--ease), opacity var(--time) var(--ease); }
+  .web.on #rim::before, .web.on #rim::after { inset: 0 auto 0 0; width: var(--full); border: 0 solid; border-image: var(--round) 64 fill / calc(var(--o) / 2) stretch; transform: translateX(calc((1 - var(--p)) * var(--far))); }
+  .web.on #rim::after { border-image-source: var(--light); }
+  .web.on #open::before, .web.on #open::after { z-index: 1; inset: 0 0 0 auto; width: calc(var(--o) / 2); background: var(--round-end) 0 0 / 100% 100%; }
+  .web.on #open::after { background-image: var(--light-end); }
+  .web.on :is(#rim, #open)::before { opacity: calc(1 - var(--p)); }
+  .web.on :is(#rim, #open)::after { opacity: var(--p); }
   /* The words stay where they are while the pane slides, so they move the other way inside it. */
   .web.on #link { position: absolute; left: 0; width: calc(var(--full) - var(--o)); padding: 0 0 0 20px; transform: translateX(calc((var(--p) - 1) * var(--far))); visibility: hidden; transition: transform var(--time) var(--ease), visibility 0s var(--time); }
   .web.on .wide #link { visibility: visible; transition: transform var(--time) var(--ease); }
   .web.on #find { display: grid; position: absolute; right: 0; width: var(--o); height: var(--o); border-radius: 50%; z-index: 1; pointer-events: auto; }
   #find:focus-visible { outline-offset: -5px; }
-  /* The handle of the magnifier gets longer and becomes one stroke of the cross. Its ring closes and the other stroke opens. */
-  #find svg * { fill: none; stroke: currentColor; stroke-width: 2.4; transition: stroke-dasharray .34s var(--pull), stroke-dashoffset .34s var(--pull); }
-  .stem { stroke-dasharray: 7.6 40; stroke-dashoffset: -12.5; }
-  .ring { stroke-dasharray: 39 40; transform: rotate(45deg); transform-origin: 10.4px 10.4px; }
-  .slash { stroke-dasharray: 0 40; }
-  .wide .stem { stroke-dasharray: 16.4 40; stroke-dashoffset: 0; }
-  .wide .ring { stroke-dasharray: 0 40; }
-  .wide .slash { stroke-dasharray: 16.4 40; }
+  /* The handle of the magnifier gets longer and becomes one stroke of the cross. The other one branches off when it gets to the
+     middle, while the ring closes around it, the way an o does. */
+  .stem, .slash { left: 50%; top: 50%; background: currentColor; }
+  .stem { width: calc(16.4 * var(--u)); height: calc(2.4 * var(--u)); margin: calc(-1.2 * var(--u)) calc(-8.2 * var(--u)); transform: rotate(45deg) translateX(calc(8.1 * var(--u))) scaleX(.463); }
+  .ring { left: calc(3 * var(--u)); top: calc(3 * var(--u)); width: calc(14.8 * var(--u)); height: calc(14.8 * var(--u)); border: calc(2.4 * var(--u)) solid; border-radius: 50%; transform: rotate(45deg) translateX(0) scale(1); }
+  .slash { width: calc(2.4 * var(--u)); height: calc(16.4 * var(--u)); margin: calc(-8.2 * var(--u)) calc(-1.2 * var(--u)); transform: rotate(45deg) translateX(calc(-2.263 * var(--u))) scaleY(0); }
+  .sign .slash { transition: transform .1s ease-in-out; }
+  .wide .stem { transform: rotate(45deg) translateX(0) scaleX(1); }
+  .wide .ring { transform: rotate(45deg) translateX(calc(2.263 * var(--u))) scale(.16, 1.1); }
+  .wide .slash { transform: rotate(45deg) translateX(0) scaleY(1); transition: transform .13s .085s ease-in-out; }
   .web.on #open:has(#link:not(:placeholder-shown)) #find { visibility: hidden; }
   .web.on #play { height: 38px; }
-  .web.on #names { --cut: -16px; flex: 1; padding-block: 8px; margin-block: -8px; -webkit-mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); transition: --cut .3s var(--pull); }
-  .web.on .wide ~ header #names { --cut: calc(var(--full) - 34px); transition: --cut .38s var(--pull); }
+  .web.on #names { --cut: -16px; flex: 1; padding-block: 8px; margin-block: -8px; -webkit-mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); mask: linear-gradient(to left, transparent calc(var(--cut) - 22px), #000 var(--cut)); transition: --cut .32s var(--turn); }
+  .web.on .wide ~ header #names { --cut: calc(var(--full) - 34px); transition-duration: .4s; }
   .web.on #problem { margin: 0; text-wrap: pretty; }
   .web.on header { grid-area: head; padding: 20px calc(var(--side) + 64px) 12px var(--side); }
   .web.on main { grid-area: main / main / foot / main; }
@@ -377,7 +392,7 @@
     body:not(.mini, .covered) #cover { --size: 40px; }
     body:not(.mini, .covered) footer { padding-bottom: 8px; }
     body:not(.covered) #panel { --o: 42px; --key: 36px; grid-template: "track previous toggle next" var(--o) / minmax(0, 1fr) var(--key) var(--o) var(--key); gap: 6px; }
-    body:not(.covered) #toggle svg { width: 25px; height: 25px; }
+    body:not(.covered) #toggle .sign { --sign: 25; }
     body:not(.covered) :is(#previous, #next) svg { width: 21px; height: 21px; }
     :where(body:not(.covered)) main p, :where(body:not(.covered)) main.note p { font-size: clamp(20px, 5cqi, 34px); }
     @container (max-width: 380px) { body:not(.mini, .covered) #length { display: none; } }
@@ -393,8 +408,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    main p, #toggle *, #find *, .pill, #apps, #open::before, #open::after, #pane, #pane::before, #pane::after, #link, #names, #panel > * { transition: none !important; }
-    #panel > button:active { width: var(--o); }
+    main p, #toggle *, #find *, .pill, #apps, #open::before, #open::after, #rim::before, #rim::after, #pane, #link, #names, #panel > * { transition: none !important; }
+    #panel > button:active { transform: none; }
     .open .back, main.note :is(p, i), .web.sung #open { animation: none !important; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   }
@@ -422,8 +437,8 @@
   <div id="frame"></div>
   <h2 id="pitch" aria-label="Every word as long as it’s sung."></h2>
   <form id="open">
-    <span id="slot"><span id="pane"><input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link"></span></span>
-    <button type="button" id="find" aria-label="Play another song" title="Play another song" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="stem" d="M6.2 6.2L20.4 20.4"/><circle class="ring" cx="10.4" cy="10.4" r="6.2"/><path class="slash" d="M17.8 6.2L6.2 17.8"/></svg></button>
+    <span id="slot"><span id="pane"><input id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a YouTube link" aria-label="YouTube or YouTube Music link"></span></span><span id="rim"></span>
+    <button type="button" id="find" aria-label="Play another song" title="Play another song" aria-expanded="false"><span class="sign"><span class="stem"></span><span class="ring"></span><span class="slash"></span></span></button>
     <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></button>
   </form>
   <p id="how">YouTube and YouTube Music play right here, with nothing to install. To follow Spotify, Apple Music or any browser tab, <button type="button" id="getit2">get the app</button>.</p>
@@ -446,7 +461,7 @@
       <button id="pop" aria-label="Float on top" title="Float on top"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M2.5 4h19v7h-2.2V6.2H4.7v11.6h5.8V20h-8zM12.5 13h9v7h-9z"/></svg></button>
     </div>
     <button class="glass" id="previous"><svg viewBox="0 0 24 24"><path class="song" d="M4 6h3v12H4zM20 6v12L8.5 12z"/><path class="line" d="M11.2 6v12l-9.4-6zM21 6v12l-9.4-6z"/></svg></button>
-    <button id="toggle" class="glass" aria-label="Play"><svg viewBox="0 0 24 24"><path class="play" d="M7 4v16l13-8z"/><path class="pause" d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z"/></svg></button>
+    <button id="toggle" class="glass" aria-label="Play"><span class="sign"><span class="cut"><span class="cut"><span class="bar"></span><span class="bar"></span></span></span></span></button>
     <button class="glass" id="next"><svg viewBox="0 0 24 24"><path class="song" d="M17 6h3v12h-3zM4 6l11.5 6L4 18z"/><path class="line" d="M3 6l9.4 6L3 18zM12.8 6l9.4 6-9.4 6z"/></svg></button>
   </div>
   <div id="bar"><div id="fill"></div></div>
@@ -491,10 +506,11 @@
 
   const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   const clamp = (x) => Math.min(1, Math.max(0, x));
-  /** The bar at the top of the window goes on where the cover stops. */
-  const ground = createGround($('bg'), calm, (rgb) => {
-    document.querySelector('meta[name=theme-color]').content = `rgb(${rgb})`;
-    if (app) tell({ command: 'colour', rgb });
+  /** The bar at the top of the window goes on where the cover stops, and so does what a phone shows below the page. */
+  const ground = createGround($('bg'), calm, (top, bottom) => {
+    document.querySelector('meta[name=theme-color]').content = `rgb(${top})`;
+    document.documentElement.style.background = `rgb(${bottom})`;
+    if (app) tell({ command: 'colour', rgb: top });
   });
 
   // ---------- building the lyrics ----------
@@ -534,7 +550,7 @@
     const built = { timeMs: line.timeMs, endMs: line.endMs, el, parts: [], backParts: [] };
     if (!line.text) {
       built.endMs = next?.timeMs ?? line.endMs;
-      kinds.push('rest', built.endMs - line.timeMs >= MUSIC_MS && 'music', next?.right && 'right');
+      kinds.push('rest', built.endMs - line.timeMs >= MUSIC_MS && 'music'); // Nobody's singing, so it's on nobody's side: the beam needs the whole row.
       el.innerHTML = NOTES;
       built.note = { beam: el.querySelector('rect'), second: el.querySelector('g') };
     } else if (!line.words) {
@@ -925,29 +941,36 @@
   // ---------- player ----------
 
   let song;
+  let called; // What the page calls it.
   let coverWait;
   let trouble = ''; // On the website: why the song isn't playing.
+  let wish = null; // { on, again } while the player hasn't done yet what its button said.
 
   const write = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 
   function showState() {
     const ok = state.status === 'ok';
-    const playing = ok && state.playing;
-    write($('title'), ok ? state.title : state.status === 'reader-down' ? 'Reconnecting…' : onWeb ? (trouble ? 'This one won’t play' : 'Loading…') : 'Nothing is playing');
-    write($('artist'), ok ? state.artist : '');
+    if (wish && !wish.again && wish.on === state.playing) wish = null;
+    const playing = ok && (wish?.on ?? state.playing);
+    const name = lyrics.name ?? state; // Once it's found we know what a video called "Singer - Song (Lyrics)" is about.
+    write($('title'), ok ? name.title : state.status === 'reader-down' ? 'Reconnecting…' : onWeb ? (trouble ? 'This one won’t play' : 'Loading…') : 'Nothing is playing');
+    write($('artist'), ok ? name.artist : '');
     $('toggle').classList.toggle('playing', playing);
     $('toggle').setAttribute('aria-label', playing ? 'Pause' : 'Play');
     box.ownerDocument.body.classList.toggle('bare', !ok || !state.cover);
     if (!ok && !onWeb) message('Play a song and the lyrics will show up here.');
 
     // A new song's cover arrives a moment late; keep the old colours until then.
+    const shown = $('title').textContent + $('artist').textContent;
+    if (shown !== called) open($('names'));
+    called = shown;
     const current = ok ? `${state.title}\n${state.artist}` : '';
     if (current !== song) {
       song = current;
       heard = null;
       asked = null;
+      wish = null;
       dragging = false;
-      open($('names'));
       clearTimeout(coverWait);
       coverWait = setTimeout(() => showCover(state.cover ?? null), 3000);
     }
@@ -957,7 +980,19 @@
     }
   }
 
-  $('toggle').onclick = () => press('toggle');
+  /** Players take a moment to answer. The button doesn't wait for them. */
+  $('toggle').onclick = () => {
+    if (state.status !== 'ok') return;
+    // Pressed again before it answered, what it says next may still be about the last time.
+    const mine = wish = { on: !(wish?.on ?? state.playing), again: Boolean(wish) };
+    showState();
+    press('toggle', mine);
+    setTimeout(() => {
+      if (wish !== mine) return;
+      wish = null; // It never did.
+      showState();
+    }, 2500);
+  };
   $('previous').onclick = () => (alone() ? step(-1) : press('previous'));
   $('next').onclick = () => (alone() ? step(1) : press('next'));
 
@@ -988,7 +1023,7 @@
     const away = browsing;
     const line = active;
     browsing = false;
-    press('seek', target);
+    press('seek', { ms: target });
     tick();
     if (away && active === line && lines.length) comeBack();
     // If the player never reports the jump, go back to what it did report.
@@ -1220,13 +1255,14 @@
     },
     onLyrics(next) {
       lyrics = next;
+      showState();
       showLyrics();
     },
   });
 
-  function press(command, ms) {
-    const order = engine.order(command, ms);
-    if (order) tell(order);
+  function press(command, more) {
+    const order = engine.order(command);
+    if (order) tell({ ...order, ...more });
   }
 
   function startWeb() {
@@ -1244,6 +1280,7 @@
     /** Next to a song, the field is a round button. It's pulled open for the next link and let go again afterwards. */
     const widen = (on) => {
       field.classList.toggle('wide', on);
+      field.classList.toggle('shut', !on); // A finger still on it isn't pulling at it.
       $('find').setAttribute('aria-expanded', on);
       $('find').title = on ? 'Close' : 'Play another song';
       $('find').setAttribute('aria-label', $('find').title);
@@ -1253,6 +1290,7 @@
       mistyped = false;
     };
     $('find').onmousedown = (e) => e.preventDefault(); // Or the field would lose focus, close, and be opened again by the click.
+    $('find').onpointerdown = () => field.classList.remove('shut');
     $('find').onclick = () => widen(!field.classList.contains('wide'));
     field.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || !field.classList.contains('wide')) return;

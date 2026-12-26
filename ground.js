@@ -210,12 +210,33 @@ function print(which, inks) {
   return { canvas, best };
 }
 
+/** Where the picture is in a video's still, as [x, y, width, height]. Next to it there can be black bars, which would leave the ground plain. */
+function withoutBars(picture) {
+  const SIZE = 96;
+  const { naturalWidth: wide, naturalHeight: high } = picture;
+  const small = Object.assign(document.createElement('canvas'), { width: SIZE, height: SIZE }).getContext('2d', { willReadFrequently: true });
+  small.drawImage(picture, 0, 0, SIZE, SIZE);
+  const { data } = small.getImageData(0, 0, SIZE, SIZE);
+  /** How many rows (`step` 1) or columns (`step` SIZE) are black, counted from one side. */
+  const bar = (step, back) => {
+    const across = SIZE + 1 - step;
+    for (let n = 0; n < SIZE; n++) for (let k = 0; k < SIZE; k++) {
+      const i = ((back ? SIZE - 1 - n : n) * across + k * step) * 4;
+      if (Math.max(data[i], data[i + 1], data[i + 2]) > 22) return n && n + 1; // Its edge is half black.
+    }
+    return SIZE;
+  };
+  const [top, bottom, left, right] = [bar(1), bar(1, true), bar(SIZE), bar(SIZE, true)].map((n) => n / SIZE);
+  if (1 - left - right < 0.25 || 1 - top - bottom < 0.25) return [0, 0, wide, high]; // It's just dark.
+  return [left * wide, top * high, (1 - left - right) * wide, (1 - top - bottom) * high];
+}
+
 /** A cover, or our own when there's none, ready to be held. */
 async function hold(picture) {
   const grid = Object.assign(document.createElement('canvas'), { width: WIDE, height: HIGH });
   const g = grid.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
-  if (picture) g.drawImage(picture, 0, 0, WIDE, HIGH);
+  if (picture) g.drawImage(picture, ...withoutBars(picture), 0, 0, WIDE, HIGH);
   else {
     g.scale(WIDE / 100, HIGH / 100);
     for (const [shape, colour] of MOUTH) {
@@ -237,8 +258,8 @@ async function hold(picture) {
     look: (slices, at) => { canvas.style.transform = `translateX(${(-(slices - 1) * at * 100).toFixed(3)}%) scaleX(${slices.toFixed(4)})`; },
     // The ink that says most about the cover: colourful, and plenty of it.
     main: inks.reduce((a, b) => (b.chroma * b.share ** 0.5 > a.chroma * a.share ** 0.5 ? b : a)),
-    // The one at the top of what's shown when the song is at `at`.
-    top: (at) => inks[best[Math.round(((SLICES - 1) * at + 0.5) / SLICES * (WIDE - 1))]],
+    // The ones along the top and the bottom of what's shown when the song is at `at`.
+    ends: (at) => [0, HIGH - 1].map((row) => inks[best[row * WIDE + Math.round(((SLICES - 1) * at + 0.5) / SLICES * (WIDE - 1))]]),
   };
 }
 
@@ -270,18 +291,18 @@ function mouth() {
 
 const settled = (x) => 1 - (1 - x) ** 4;
 
-/** `onTop` hears which colour is along the top edge whenever that changes, for the bar above it. */
-export function createGround(holder, calm, onTop) {
+/** `onEnds` hears which colours are along the top and the bottom edge whenever one changes, for what's above and below the page. */
+export function createGround(holder, calm, onEnds) {
   let at = 0.5;
   let scene = null;
   let asked = 0;
-  let edge = null;
+  let ends = [];
 
   function lookUp() {
-    const ink = scene.top?.(at);
-    if (!ink || ink === edge) return;
-    edge = ink;
-    onTop(ink.rgb);
+    const inks = scene.ends?.(at);
+    if (!inks || inks.every((ink, i) => ink === ends[i])) return;
+    ends = inks;
+    onEnds(...inks.map((ink) => ink.rgb));
   }
 
   /** Put a scene over the one before it. It starts nearly whole and is pulled wide. */

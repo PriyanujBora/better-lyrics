@@ -35,6 +35,7 @@ function broken(css, js) {
     no(/\bborder(-(top|right|bottom|left|inline|block)[\w-]*)?:\s*(?!0)[\d.]+(px|em)/.test(body) && name, 'No borders: words need no boxes');
     no(/gradient\(/.test(body) && colours(body).find((c) => !plain(c)) && name, 'Gradients are light or a fade, never colour');
     no(/\d[dsl]?vh\b/.test(body) && !/^(:root|body|main::after|\.web\.on main:not\(\.still\)::after)$/.test(name) && name, "Heights go by --vh: in some apps' browsers a keyboard makes the page shorter");
+    no(/\.(sign|cut|bar|stem|ring|slash)\b/.test(name) && /\b(opacity|visibility|display:\s*none)/.test(body) && name, 'A sign slides into the other one, solid all the way');
     no(/(^|[\s,>])(main|p|h1|i|\.w|\.row|#pitch)\b[^,>]*$/.test(name) && /\bscale[XY]?\(|\bscale:/.test(body) && name, 'Letters are held, never scaled');
   }
   for (const colour of colours(css)) no(!plain(colour) && !OWN.includes(colour) && colour, 'Colour comes from the cover');
@@ -51,8 +52,12 @@ test('the page keeps to its design language', () => assert.deepEqual(broken(styl
 
 test('what holds the lens has no size, or it would catch clicks', () => assert.match(read('glass.js'), /node\('svg', \{[^}]*width:0;height:0/));
 
+test('glass has its light whether it is round or long: glass.js gives it only one of the two', () => assert.match(styles, /\.glass::before \{[^}]*border-image: var\(--round, var\(--light\)\)/));
+
+test('a music break begins at the left, whoever sings next', () => assert.doesNotMatch(page, /'rest'.*'right'|\.rest\.right|\.right\.rest/));
+
 test('the design check notices what it should', () => {
-  const css = ['h2 { font-family: Inter, sans-serif; }', '#bg { filter: blur(40px); }', '.card { box-shadow: 0 2px 8px #000; }', '.card { border: 1px solid #fff; }', '#bg { background: linear-gradient(#470a1e, #23040f); }', '.w { transform: scaleX(2); }', 'a { color: #6366f1; }', '#pitch { font-size: 14vh; }', '@keyframes rise { from { opacity: 0; translate: 0 20px; } }'];
+  const css = ['h2 { font-family: Inter, sans-serif; }', '#bg { filter: blur(40px); }', '.card { box-shadow: 0 2px 8px #000; }', '.card { border: 1px solid #fff; }', '#bg { background: linear-gradient(#470a1e, #23040f); }', '.w { transform: scaleX(2); }', 'a { color: #6366f1; }', '#pitch { font-size: 14vh; }', '.playing .bar { opacity: 0; }', '@keyframes rise { from { opacity: 0; translate: 0 20px; } }'];
   for (const bad of css) assert.equal(broken(bad, '').length, 1, bad);
   for (const bad of ["el.animate([{ opacity: 0, transform: 'translateY(9px)' }, {}])", "pane.style.cssText = ''", "el.style.filter = 'blur(9px)'"]) assert.equal(broken('', bad).length, 1, bad);
 });

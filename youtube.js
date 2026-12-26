@@ -113,7 +113,7 @@ export function createYouTube(frame, { read, problem }) {
     if (last?.at !== at || last.video !== about.video_id) last = { at, video: about.video_id, when: Date.now() };
     read({
       sessions: [{
-        app: 'youtube', playing, title: about.title, artist: about.author ?? '', album: '',
+        app: 'youtube', video: about.video_id, playing, title: about.title, artist: about.author ?? '', album: '',
         positionMs: at * 1000, durationMs: long, updatedMs: last.when,
         rate: status === 3 ? 0 : player.getPlaybackRate() || 1, // Loading: it's on its way, but not moving yet.
         cover: `https://i.ytimg.com/vi/${about.video_id}/mqdefault.jpg`,
@@ -121,10 +121,11 @@ export function createYouTube(frame, { read, problem }) {
     });
   }
 
-  function control({ command, ms }) {
+  /** `on` is what a toggle should lead to: what the player says of itself is a moment old. */
+  function control({ command, ms, on }) {
     if (!player?.getPlayerState) return;
     if (command === 'toggle') {
-      held = isPlaying(player.getPlayerState());
+      held = !(on ?? !isPlaying(player.getPlayerState()));
       if (held) player.pauseVideo();
       else player.playVideo();
     }

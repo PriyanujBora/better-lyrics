@@ -84,22 +84,18 @@ const node = (tag, set, children = []) => {
 /** Colours with only some of red, green and blue left. */
 const only = (keep) => `${keep.map((on, i) => `${[0, 1, 2].map((j) => (i === j ? on * GAIN : 0)).join(' ')} 0 0`).join(' ')} 0 0 0 1 0`;
 
-let lens, held, light, roundLight, cuts;
+let lens, lights;
 let count = 0;
 
 /**
  * Make `el` a pane of glass, now and whenever its size changes. Its style sheet says how high its o is, in --o.
- * `frost` is how rough the glass is, in pixels. `round`: it's an o until it's held, so it has a light for that too.
- * `slot`: what it slides out of when it's pulled. That gets the round light, and the other one in three pieces.
+ * `frost` is how rough the glass is, in pixels. `round`: it's an o, so it needs the light for that.
+ * `slot`: what it slides out of when it's pulled. That gets both lights, and the last end of each once more.
  * Without the `lens` it only gets the light, which also fits something taller than its o.
  */
 export function liquid(el, { frost = 2, round = false, slot = null, lens: bent = true } = {}) {
-  held ??= drawLight();
-  if (slot) {
-    cuts ??= [0, R, R * 2].map((from) => address(held, from, R));
-    ['--first', '--middle', '--last'].forEach((name, i) => slot.style.setProperty(name, `url(${cuts[i]})`));
-  } else el.style.setProperty('--light', `url(${light ??= address(held)})`);
-  if (round || slot) (slot ?? el).style.setProperty('--round', `url(${roundLight ??= address(drawLight(2))})`);
+  lights ??= [['--light', drawLight()], ['--round', drawLight(2)]].flatMap(([name, all]) => [[name, address(all)], [`${name}-end`, address(all, all.width - R, R)]]);
+  for (const [name, url] of lights) if (slot || name === (round ? '--round' : '--light')) (slot ?? el).style.setProperty(name, `url(${url})`);
   if (!canBend || !bent) return;
   const id = `glass-${++count}`;
   const pieces = (lens ??= drawLens()).map((href, i) => node('feImage', { href, preserveAspectRatio: 'none', x: 0, y: 0, result: i === 3 ? 'lens' : `piece${i}` }));

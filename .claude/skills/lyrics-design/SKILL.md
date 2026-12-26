@@ -21,9 +21,12 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 | Glass | Only what can be pressed, in the shape of an o or a held o. Flat and clear in the middle, soft behind text, and it bends what's behind it at its rim (`glass.js`). It gives way when pressed and springs back. | Glass on everything means nothing. |
 | Player | A long o for the song, then back, Play and forward as round ones. On a phone back and forward are on top of Play, under the thumb. For a single YouTube song they go by a line. | |
 | Another song | A round button next to the title that's pulled open into the field for a link. | A field that's always there gets in the way of the lyrics. |
+| Signs | Search and its cross are one sign, and so are Play and pause (`.sign`). It's made of pieces that slide and slant into the other, solid all the way. It answers the press, not the player, which takes a moment. | One picture dissolving into another looks like a glitch. |
+| Name | What the song is called, once the lyrics confirm it. Until then what the upload is called. | Uploads name the singers first, so on a phone the song's name was cut off. |
 | Cover | Not on the website, where the video shows it. In the apps and the floating window, yes. | |
 | Motion | Sideways: things open, close and get longer. Even pace, soft start and end. Lyrics move up as one sheet. | Time runs sideways here. |
-| Rest | A music break is two notes on a beam that closes until the singing starts. | It says how long, without words. |
+| Rest | A music break is two notes on a beam that closes until the singing starts. It always begins at the left. | It says how long, without words. Nobody's singing, so it's on nobody's side, and from the right it ran off the page. |
+| Duet | Whoever starts is on the left, the other one on the right. | |
 | Type | One typeface, Held. Size and brightness make the order, not more styles. | |
 
 ## Never
@@ -42,6 +45,9 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 - What holds the filter has no size, or it catches the clicks meant for the button under it.
 - Glass can't see through a parent that has a `clip-path`, a mask or less than full opacity. A round `overflow: clip` is fine.
 - **What opens during a song slides.** Move it with `transform` and fade it with `opacity`: the graphics card does those by itself. A width or a mask that changes is laid out and painted again for every frame, in between the lyrics, and stutters on a phone. The search field gets its length at once and slides out of its round end.
+- **Light slides, it's never squeezed.** Chromium leaves out a line that gets thinner than a point, so the rim blinked while the field opened. It keeps its full length and is cut off where it isn't needed (`#rim`).
+- **A video's picture can have black bars.** They're cut off first (`withoutBars()`), or the ground is mostly black.
+- Phones show a strip below the page when their own bars move. It goes on with the ground's bottom ink.
 - **A keyboard can make the page shorter.** The browsers inside apps like Instagram do that, and the headline shrank until its o was a slit. `keepSize()` holds the page as it was. So heights on the website go by `--vh`, not `vh`, and what's only for short windows leaves out `.covered`.
 - **Never set `style.cssText` on glass.** Its filter is an inline style and would be wiped.
 - Only Chromium can bend: check that the plain version looks right too.

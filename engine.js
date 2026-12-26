@@ -1,13 +1,14 @@
 // Turns what the player reports into what the page shows: the song, its position, cover and lyrics.
 // Runs in the page, so the website and the apps all work the same way without a server.
 import {
-  PositionTracker, addBreaks, breathe, cleanTrack, guesses, inCollection, languageOf, parseLrc, parseTtml, parseWordSync, pickBest, pickSession,
-  readCollection, shift, timeBetween,
+  PositionTracker, addBreaks, breathe, cleanTrack, firstArtist, gist, guesses, inCollection, isInstrumental, isSong, isTake, isWhole, languageOf, nameOf, parseLrc, parseTtml,
+  parseWordSync, pickBest, pickSession, pickText, readCollection, readMarks, settle, shorten, songLength,
 } from './lib.js';
 
 const LRCLIB = 'https://lrclib.net';
 const SEARCH_LIMIT = 20;
 const AMLL = 'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main'; // Public domain (CC0).
+const SPONSORBLOCK = 'https://sponsor.ajay.app/api/skipSegments'; // CC BY-NC-SA 4.0: free to use, but not to sell.
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Whatever `promise` gives, or `otherwise` if it takes too long. */
@@ -47,82 +48,102 @@ async function lrclib(path, params) {
   return res.json();
 }
 
-/** Timed words beat timed lines. Some songs are wrongly filed as instrumental, so any lyrics beat that. */
-const rank = ({ kind, byWord }) => (byWord ? 4 : { synced: 3, plain: 2, instrumental: 1 }[kind] ?? 0);
+const AT_ONCE = 4; // Questions. LRCLIB turns us away for half a minute if there are many more.
+const MOST_QUESTIONS = 16; // On top of the first few, as long as nothing was found.
 
-/** `found` hears about each improvement, so something can be shown while we keep looking. */
+/** `found` hears about each improvement, so something can be shown while we keep looking. `name` is what the song is called, if that isn't what the player says. */
 export async function findLyrics(track, found = () => {}) {
-  let best = { kind: 'none' };
-  let by = track;
-  const consider = (result, guess) => {
-    if (rank(result) <= rank(best)) return;
-    [best, by] = [result, guess];
-    if (result.lines) found(result);
-  };
-  for (const guess of guesses(track)) {
-    if (rank(best) === 4) break;
-    // With timed lines in hand, only the same song under its bare name can still do better.
-    if (rank(best) === 3 && !guess.bare) continue;
-    try {
-      consider(await lookUp(guess), guess);
-    } catch (error) {
-      if (!best.lines) throw error;
-      break; // Keep what we have.
-    }
-  }
-  // Last try: search every field at once, which finds songs filed under the wrong artist.
-  if (rank(best) < 3 && best.kind !== 'instrumental' && track.artist && track.durationMs > 0) {
-    const rows = await lrclib('/api/search', { q: `${track.artist} ${track.title}` });
-    consider(toLyrics(pickBest(rows ?? [], track)), track);
-  }
-  return addSingers(best, by);
+  const names = guesses(track);
+  const rows = new Map(); // Everything LRCLIB gave.
+  const named = (result) => ({ ...result, name: nameOf(rows.values(), names) });
+  const silent = track.video && withoutMusic(track.video);
+  const result = named(await look(track, names, rows, silent, (better) => found(named(better))));
+  // Without SponsorBlock's marks a music video's times can be off. Next time they may be there.
+  return silent && !(await within(0, silent)) ? { ...result, again: true } : result;
 }
 
-async function lookUp(track) {
-  const base = { track_name: track.title, artist_name: track.artist };
-  const seconds = Math.round(track.durationMs / 1000);
+async function look(track, names, rows, silent, found) {
+  const main = names[1] ?? track; // A video's title says who sings; its channel often doesn't.
+  const asked = new Set();
   let hit = null;
-  if (track.artist) {
-    const duration = seconds >= 1 && seconds <= 3600 ? seconds : '';
-    hit = await lrclib('/api/get', { ...base, album_name: track.album, duration });
-  }
-  if (hit?.hasWordSync || (hit?.instrumental && /instrumental|karaoke/i.test(track.title))) return toLyrics(hit);
+  let trouble = null;
+  let full = false; // A search gave all it can, so there may be more.
+  const byHand = findByHand(names);
 
-  // A search stops at 20 results, which for popular songs can leave out the few with word timings.
-  // Ask in other ways until one turns up.
-  const searches = [base, track.artist && { q: `${track.artist} ${track.title}` }, track.album && { ...base, album_name: track.album }].filter(Boolean);
-  const rows = hit ? [hit] : [];
-  for (const query of searches) {
-    let results;
+  const ask = (questions) => Promise.all(questions.filter(Boolean).map(async ([path, params]) => {
+    const key = path + (params.q ? [...new Set(params.q.toLowerCase().split(/\s+/))].sort() : Object.values(params)).join(' ');
+    if (asked.has(key)) return;
+    asked.add(key);
     try {
-      results = (await lrclib('/api/search', query)) ?? [];
+      const answer = [(await lrclib(path, params)) ?? []].flat();
+      full ||= answer.length === SEARCH_LIMIT;
+      for (const row of answer) rows.set(row.id, row);
     } catch (error) {
-      if (!hit) throw error;
-      break;
+      trouble = error;
+      return;
     }
-    rows.push(...results);
-    hit = pickBest(rows, track) ?? hit;
-    if (hit?.hasWordSync || results.length < SEARCH_LIMIT) break;
-  }
-  return toLyrics(hit);
+    const best = pickBest(rows.values(), track, names);
+    if (best === hit) return;
+    hit = best;
+    found(toLyrics(hit));
+  }));
+  const seconds = Math.round(track.durationMs / 1000);
+  const exactly = ({ title, artist, album }) => artist && ['/api/get', { track_name: title, artist_name: artist, album_name: album, duration: seconds >= 1 && seconds <= 3600 ? seconds : '' }];
+  const words = ({ title, artist }, more = '') => ['/api/search', { q: `${title} ${firstArtist(artist)} ${more}`.trim() }];
+  const alone = ({ title }) => ['/api/search', { q: title.replace(/(?<=\S\s+\S+)\s+song$/i, '') }]; // "Naatu Naatu Song | …" is filed without the last word.
+  const fields = { track_name: main.title, artist_name: firstArtist(main.artist) };
+
+  await ask([
+    exactly(main), // A search gives 20 at most. This is the one that finds the right length among many.
+    main.artist && ['/api/search', fields],
+    words(main),
+    main === track ? null : main.bare ? exactly(track) : words(main, track.artist), // What's filed under the uploader's name was timed to this very video.
+  ]);
+  const read = names.slice(2);
+  const others = [alone(main), ...read.map((name) => words(name)), words({ ...main, title: shorten(main.title) }), ...read.map(alone)].slice(0, MOST_QUESTIONS);
+  others.push(alone({ title: gist(track.title) }));
+  while (!hit?.syncedLyrics && others.length) await ask(others.splice(0, AT_ONCE));
+  if (full && !hit?.hasWordSync && track.album) await ask([['/api/search', { ...fields, album_name: track.album }]]);
+
+  const said = track.said ?? track.title;
+  const same = [...rows.values()].filter((row) => isSong(row, names) && isTake(row, said, track.artist));
+  const versions = await within(5000, byHand, []);
+  const durationMs = track.durationMs > 0 ? track.durationMs : hit?.duration * 1000;
+  const best = await settle(hit, same, track, names, versions, (await within(3000, silent)) || undefined);
+  if (best) return timed(best.lines, { row: best.row, byWord: best.byWord, durationMs });
+  if (hit?.syncedLyrics) return toLyrics(pickText(rows.values(), track, names) ?? { ...hit, syncedLyrics: null, hasWordSync: false }); // The times are the album's, and wrong here.
+  const sure = versions.filter((version) => version.sure).map((version) => version.lines);
+  const whole = sure.find((lines) => isWhole(lines, track, names));
+  if (whole) return timed(whole, { row: hit, byWord: true, durationMs });
+  const song = { ...track, durationMs: songLength(same, track, names) };
+  const its = song.durationMs && pickBest(same, song, names);
+  const album = its?.syncedLyrics && await settle(its, same, song, names, versions);
+  if (album) return timed(album.lines, { row: album.row, byWord: album.byWord, durationMs });
+  if (trouble && !hit) throw trouble;
+  if (hit) return toLyrics(hit);
+  if (isInstrumental(said)) return { kind: 'instrumental' };
+  const text = pickText(rows.values(), track, names);
+  if (text) return toLyrics(text);
+  if (sure.length) return { kind: 'plain', lang: languageOf(sure[0]), lines: sure[0].map(({ text }) => ({ text })) };
+  return { kind: [...rows.values()].some((row) => row.instrumental && isSong(row, names)) ? 'instrumental' : 'none' };
 }
+
+const timed = (lines, { row, byWord, durationMs }) => ({
+  kind: 'synced',
+  byWord,
+  lang: languageOf(lines, /^ +language: '?([\w-]+)/m.exec(row?.lyricsfile ?? '')?.[1]),
+  durationMs,
+  lines: addBreaks(lines, durationMs),
+});
 
 function toLyrics(hit) {
   if (!hit) return { kind: 'none' };
-  const match = `${hit.trackName} · ${hit.artistName}`;
-  if (hit.instrumental) return { kind: 'instrumental', match };
-  const durationMs = hit.duration * 1000;
   const words = hit.hasWordSync ? parseWordSync(hit.lyricsfile) : null;
   const lines = words ?? (hit.syncedLyrics ? parseLrc(hit.syncedLyrics) : []);
-  if (lines.some((l) => l.text)) {
-    const lang = languageOf(lines, /^ +language: '?([\w-]+)/m.exec(hit.lyricsfile ?? '')?.[1]);
-    return { kind: 'synced', match, byWord: Boolean(words), lang, durationMs, lines: addBreaks(lines, durationMs) };
-  }
-  if (hit.plainLyrics) {
-    const plain = hit.plainLyrics.split(/\r?\n/).map((text) => ({ text }));
-    return { kind: 'plain', match, lang: languageOf(plain), lines: plain };
-  }
-  return { kind: 'none' };
+  if (lines.some((l) => l.text)) return timed(lines, { row: hit, byWord: Boolean(words), durationMs: hit.duration * 1000 });
+  if (!hit.plainLyrics) return { kind: 'none' };
+  const plain = hit.plainLyrics.split(/\r?\n/).map((text) => ({ text }));
+  return { kind: 'plain', lang: languageOf(plain), lines: plain };
 }
 
 // LRCLIB doesn't say who sings a line, so duets can't be told apart. The AMLL collection does, and
@@ -149,25 +170,37 @@ function loadCollection() {
   return collection;
 }
 
-/** The collection's version of these lyrics, if it's the same recording. Otherwise unchanged. */
-async function addSingers(result, track) {
-  if (result.kind !== 'synced') return result;
+/** The collection's versions of a song: usually one or none. `sure` if they're called exactly the same. */
+async function findByHand(names) {
   try {
     const songs = await within(4000, loadCollection(), new Map());
-    for (const name of inCollection(songs, track).slice(0, 3)) {
+    const sure = new Set(inCollection(songs, names, false));
+    return (await Promise.all(inCollection(songs, names).slice(0, 4).map(async (name) => {
       const res = await fetch(`${AMLL}/raw-lyrics/${name}`, { signal: AbortSignal.timeout(6000) });
-      if (!res.ok) continue;
-      const lines = parseTtml(await res.text());
-      const late = timeBetween(lines, result.lines);
-      if (late === null) continue;
-      // Small differences are just two people's timing; big ones are a different lead-in.
-      const placed = Math.abs(late) > 300 ? shift(lines, late) : lines;
-      return { ...result, byWord: true, lines: addBreaks(placed, result.durationMs) };
-    }
+      return { sure: sure.has(name), lines: res.ok ? parseTtml(await res.text()) : [] };
+    }))).filter(({ lines }) => lines.length);
   } catch (error) {
-    console.warn(`Couldn't add singers: ${error.message}`);
+    console.warn(`Nothing timed by hand for now: ${error.message}`);
+    return [];
   }
-  return result;
+}
+
+/**
+ * The `parts` of a YouTube video without music, in order, and how long its `credits` are. SponsorBlock's volunteers mark
+ * those. It only gets the first letters of a hash, and answers for every video that has the same ones, so it never learns
+ * which one it is.
+ */
+async function withoutMusic(video) {
+  try {
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(video)));
+    const hash = [...bytes.slice(0, 2)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    const res = await fetch(`${SPONSORBLOCK}/${hash}?categories=["music_offtopic","intro","outro"]`, { signal: AbortSignal.timeout(6000) });
+    const marks = res.ok ? ((await res.json()).find((one) => one.videoID === video)?.segments ?? []) : [];
+    return readMarks(marks);
+  } catch (error) {
+    console.warn(`Nothing about parts without music for now: ${error.message}`);
+    return undefined;
+  }
 }
 
 // ---------- the player ----------
@@ -184,7 +217,7 @@ const coverKey = (s) => [s.app, s.title, s.artist].join('\n');
 
 /**
  * Feed `read` with one of:
- *   { sessions: [{ app, playing, title, artist, album, positionMs, durationMs, updatedMs, rate, cover? }] }
+ *   { sessions: [{ app, playing, title, artist, album, positionMs, durationMs, updatedMs, rate, cover?, video? }] }
  *   { cover: { app, title, artist, data } }   (data is base64; a session can also carry a cover address)
  *   { down: true }                            (the player can't be read for now)
  */
@@ -231,7 +264,7 @@ export function createEngine({ onState, onLyrics }) {
           soFar = better;
           if (!patient) show(better);
         });
-        remember(cache, key, result, 60);
+        if (!result.again) remember(cache, key, result, 60);
         return show(result);
       } catch (error) {
         show({ kind: 'error', message: error.message });
@@ -268,11 +301,11 @@ export function createEngine({ onState, onLyrics }) {
       search++;
       return publish({ status: 'idle' });
     }
-    const track = cleanTrack(session);
+    const track = { ...cleanTrack(session), said: session.title, video: session.video };
     const { positionMs, rate } = tracker.update(session, now);
     publish({ status: 'ok', app: session.app, playing: session.playing, ...track, positionMs, rate, atMs: now, cover: session.cover ?? covers.get(coverKey(session)) ?? null });
 
-    const key = [track.title, track.artist, track.album, Math.round(track.durationMs / 1000)].join('|');
+    const key = [track.title, track.artist, track.album, Math.round(track.durationMs / 1000), track.video].join('|');
     if (key === currentKey) return;
     currentKey = key;
     loadCollection();
@@ -280,7 +313,7 @@ export function createEngine({ onState, onLyrics }) {
   }
 
   /** What to tell the player when a button is pressed, or null if there's nothing to control. */
-  const order = (command, ms = 0) => session && { command, ms, app: session.app, title: session.title };
+  const order = (command) => session && { command, ms: 0, app: session.app, title: session.title };
 
   return { read, order };
 }

@@ -12,6 +12,7 @@ All three show the same page. What differs is where the song and its position co
 | `index.html` | The page: layout, animation, controls |
 | `engine.js` | Finds the lyrics and keeps track of the song |
 | `lib.js` | The logic behind that, with tests in `lib.test.js` |
+| `letters.js` | Songs that are written in several alphabets: which one you can read, and the best times for it (tests in `letters.test.js`) |
 | `hold.js` | Makes a word as long as it's sung: which letter is held, and by how much (tests in `hold.test.js`) |
 | `ground.js` | What's behind the words: the cover, cut into flat shapes and pulled wide |
 | `glass.js` | The liquid glass: how it bends light |
@@ -22,6 +23,20 @@ All three show the same page. What differs is where the song and its position co
 | `apps/windows` | The Windows app |
 | `apps/mac` | The Mac app |
 | `server.js`, `reader.ps1` | Run the page on a Windows PC without building the app |
+
+## How the timing is chosen
+
+People time the same song differently, and one version alone is often wrong.
+
+1. All of LRCLIB's versions are asked for. Other recordings are left out: live, sped up, a cover, another length.
+2. They vote on where the words belong in this very upload. A closer length counts for more. A version whose rhythm nobody shares hardly counts, however often it was copied.
+3. A music video can start with a scene, or stop in between. People file the album's times there all the same, so only versions made for the video count. SponsorBlock's marks help: they say which parts have no music, and the album's times go around those.
+4. The best version is moved there, in pieces if the video is: one timed by hand to the album (AMLL) if there is any, or else one with a time for every word.
+5. If the words are in letters you don't read and someone also wrote them in yours, you get those, with the times of the best version.
+
+If nobody timed a video, its lyrics come without times. Wrong ones are worse than none.
+
+What it can't know: something in front of the song in an upload that nobody has timed or marked. And people are a little early or late themselves: about 0.15 seconds, usually.
 
 ## Commands
 
@@ -34,5 +49,6 @@ All three show the same page. What differs is where the song and its position co
 ## Thanks
 
 - Lyrics: [LRCLIB](https://lrclib.net), and the [AMLL TTML database](https://github.com/amll-dev/amll-ttml-db) for singers and background vocals
+- Which parts of a video have no music: uses SponsorBlock data licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) from https://sponsor.ajay.app/
 - Reading the song on a Mac: [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD 3-Clause)
 - The Windows app's window: Microsoft Edge WebView2
