@@ -33,6 +33,7 @@ People time the same song differently, and one version alone is often wrong.
 3. A music video can start with a scene, or stop in between. People file the album's times there all the same, so only versions made for the video count. SponsorBlock's marks help: they say which parts have no music, and the album's times go around those.
 4. The best version is moved there, in pieces if the video is: one timed by hand to the album (AMLL) if there is any, or else one with a time for every word.
 5. If the words are in letters you don't read and someone also wrote them in yours, you get those, with the times of the best version.
+6. Most files only say when each word starts. How long it's sung, and so whether it's held, is guessed the way it comes out in songs timed by hand.
 
 If nobody timed a video, its lyrics come without times. Wrong ones are worse than none.
 

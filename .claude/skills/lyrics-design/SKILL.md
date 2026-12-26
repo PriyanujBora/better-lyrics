@@ -13,7 +13,7 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 
 | Part | Rule | Why |
 | --- | --- | --- |
-| Letters | Only the held vowel gets longer, and its strokes keep their thickness (`HOLD` in `held.woff2`, `hold.js`). Never `scaleX` on text. | Scaled letters look squashed; held ones look sung. |
+| Letters | Only the held vowel gets longer, and its strokes keep their thickness (`HOLD` in `held.woff2`, `hold.js`). Never `scaleX` on text. An i is held by its dot, which becomes a long bar over the stem, lifted a little. | Scaled letters look squashed; held ones look sung. A bar over a vowel is the old sign for a long one; bars at an i's foot looked like underscores, and a low short bar like a T. |
 | Finished words | Keep the length they were sung at. | The page becomes a record of the performance. |
 | Ground | The song's cover in six flat inks with clean edges, whole and larger than the window, sliding sideways as the song goes on (`ground.js`). On the start page the mouth slides while the long o is held. No blur, no gradients, never stretched. | A blurred cover is what every player has. A stretched one was only stripes and looked broken. |
 | No cover | Our own: a singing mouth. The icon is the same mouth, whose lips are the letter o. | |

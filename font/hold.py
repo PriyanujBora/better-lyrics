@@ -2,11 +2,13 @@
 
 It is Onest with one axis added, HOLD: how long a letter is sung, in hundredths of an em. A round letter is
 cut where its strokes run level and pulled apart there, so its strokes get longer but never thicker. Letters
-that are a single stem have nothing to pull apart, so they put out bars instead.
+that are a single stem have nothing to pull apart, so they put out bars instead. An i is held by its dot,
+which becomes a long bar over the stem: the sign for a long vowel.
 
     pip install fonttools brotli
     python font/hold.py Onest.ttf     from https://github.com/google/fonts/tree/main/ofl/onest
 """
+import copy
 import sys
 import unicodedata
 from array import array
@@ -75,7 +77,7 @@ def add_axis(name, points, ends, flags, moves):
     held.add(name)
 
 
-def pull_apart(name, cuts=None, corners=False):
+def pull_apart(name, cuts=None, corners=False, accents=True):
     """Cut a letter open at `cuts`, each [x, its share of the length], and move everything right of it along."""
     points, ends, flags = outline(name)
     if cuts is None:
@@ -92,7 +94,7 @@ def pull_apart(name, cuts=None, corners=False):
             loop = list(range(start, end + 1))
             n = len(loop)
             heights = [points[i][1] for i in loop]
-            if min(heights) > top + 15 or max(heights) < -45:  # An accent stays over the middle.
+            if accents and (min(heights) > top + 15 or max(heights) < -45):  # An accent stays over the middle.
                 kept += loop
                 new_moves += [moves[i] + share / 2 for i in loop]
                 new_ends.append(len(kept) - 1)
@@ -162,12 +164,46 @@ def put_out_bars(name, feet, thick):
     add_axis(name, points, ends, flags, moves)
 
 
+def copy_glyph(name, new):
+    """A glyph of its own with the same drawing, for a letter that's held differently from the ones it's made of."""
+    glyf.glyphs[new] = copy.deepcopy(glyf[name])
+    hmtx.metrics[new] = hmtx.metrics[name]
+    if name in gvar.variations:
+        gvar.variations[new] = copy.deepcopy(gvar.variations[name])
+    font.setGlyphOrder(font.getGlyphOrder() + [new])
+    glyf.glyphOrder = font.getGlyphOrder()
+    return new
+
+
+LIFT, LIFTED = 70, 0.04  # Held, an i's bar rises this far by this much of the axis, so a short one doesn't look like a T.
+
+
+def hold_by_dot(name):
+    """The dot of an i becomes a long bar over its stem, which stays in the middle."""
+    stem, dot = (part.glyphName for part in glyf[name].components)
+    long_dot = copy_glyph(dot, f"{dot}.long")
+    pull_apart(long_dot, accents=False)
+    glyf[name].components[0].glyphName = copy_glyph(stem, f"{stem}.plain")
+    glyf[name].components[1].glyphName = long_dot
+    for change in gvar.variations.get(name, []):
+        change.coordinates = [c or (0, 0) for c in change.coordinates]
+    changes = [(LONGEST // 2, 0), (0, 0), (0, 0), (LONGEST, 0), (0, 0), (0, 0)]
+    lifted = [(0, 0), (0, LIFT), (0, 0), (0, 0), (0, 0), (0, 0)]
+    gvar.variations.setdefault(name, []).extend([
+        TupleVariation({"HOLD": (0.0, 1.0, 1.0)}, changes),
+        TupleVariation({"HOLD": (0.0, LIFTED, 1.0)}, lifted),  # Rises, and as it falls away...
+        TupleVariation({"HOLD": (LIFTED, 1.0, 1.0)}, lifted),  # ...this takes over: it stays up.
+    ])
+    held.add(name)
+
+
 def drawn(chars):
     """The glyphs of these letters that have a drawing of their own, and no axis yet."""
     return [name for name in dict.fromkeys(letters[ord(char)] for char in chars) if name not in held and not glyf[name].isComposite()]
 
 
 thick = level_stroke()
+hold_by_dot(letters[ord("i")])  # Before the stem it's made of puts out bars.
 for name in drawn("oaeuyOUEæøœØŒ" "cshnrCDGPQR" "оеаэюяыОЕЭЮЯЫн"):
     pull_apart(name)
 for name in drawn("AА"):

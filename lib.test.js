@@ -32,19 +32,22 @@ test('parseWordSync reads words, quoting and missing spaces', () => {
     '- text: "Say \\"hi\\" now"', '  start_ms: 9000', '  end_ms: 20000', '  words:', ...words('Say@9000', '"hi"@9500', 'now@9900'),
     '- text: no words', '  start_ms: 20000',
   ]));
-  assert.deepEqual(out.map((l) => [l.timeMs, l.endMs, l.text]), [[1000, 3000, "Don't go"], [9000, 12900, 'Say "hi" now'], [20000, undefined, 'no words']]);
-  assert.equal(brief(out[0].words), "Don't @1000-1800|go@1800-3000");
-  assert.equal(brief(out[1].words), 'Say @9000-9500|"hi" @9500-9900|now@9900-12900');
+  assert.deepEqual(out.map((l) => [l.timeMs, l.endMs, l.text]), [[1000, 3000, "Don't go"], [9000, 12900, 'Say "hi" now'], [20000, undefined, 'no words']]); // A line takes as long as its file says.
+  assert.equal(brief(out[0].words), "Don't @1000-1560|go@1800-2800");
+  assert.equal(brief(out[1].words), 'Say @9000-9400|"hi" @9500-9900|now@9900-10900');
 });
 
-test('a last word with no length gets a natural one, if there is room', () => {
+test('a word with no end is sung as long as words timed by hand usually are', () => {
   const last = (nextLine) => parseWordSync(lyricsfile([
     '- text: oh yeah', '  start_ms: 1000', '  end_ms: 1500', '  words:', ...words('oh @1000', 'yeah@1500'),
     '- text: x', `  start_ms: ${nextLine}`,
   ]))[0].words[1].endMs;
-  assert.equal(last(5000), 1780);
-  assert.equal(last(1700), 1700);
+  assert.equal(last(5000), 2500); // The last of a line: about half the time until the next one, a second at most.
+  assert.equal(last(1700), 1680);
   assert.equal(last(1510), 1680); // Never so short that it flashes.
+  // In a line, a longer gap is partly a breath. Before an ad-lib, the word goes on until it.
+  const [line] = parseWordSync(lyricsfile(['- text: a b c (d)', '  start_ms: 0', '  words:', ...words('a @0', 'b @300', 'c @1300', '(d)@2300'), '- text: x', '  start_ms: 9000']));
+  assert.deepEqual([...line.words, ...line.back.words].map((w) => w.endMs - w.startMs), [300, 700, 1000, 1000]);
 });
 
 test('Chinese and Japanese phrases are timed character by character', () => {

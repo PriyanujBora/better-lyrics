@@ -60,6 +60,7 @@ function readLines(yaml) {
 }
 
 const LONGEST_WORD_MS = 3000;
+const HELD_MS = 1000; // The longest a line's last word is guessed to be held.
 const SHORTEST_WORD_MS = 80;
 const BREAK_MS = 5000;
 
@@ -74,9 +75,17 @@ const isCjk = (s) => new RegExp(`[${CJK}]`, 'u').test(s);
  */
 function timeWords(words, lineEnd, nextLine) {
   return words.map((w, i) => {
-    const next = words[i + 1]?.startMs;
+    let next = words[i + 1]?.startMs;
     // Chinese and Japanese files can hold a whole phrase in one "word".
     const longest = isCjk(w.text) ? Math.max(LONGEST_WORD_MS, letters(w.text) * 700) : LONGEST_WORD_MS;
+    if (!(w.endMs > w.startMs) && !isCjk(w.text)) {
+      // Most files only say when a word starts. How long it's sung is guessed the way it comes out in files timed by hand:
+      // a longer gap in a line is partly a breath, and a line's last word lasts about half the time until the next line,
+      // a second at most. Before an ad-lib, it goes on until that starts.
+      const gap = (next ?? nextLine) - w.startMs;
+      if (next === undefined) next = lineEnd = w.startMs + Math.max(180, Math.min(gap * 0.55, HELD_MS));
+      else if (!/^\s*[(（]/.test(words[i + 1].text)) next = w.startMs + Math.min(gap, Math.max(400, Math.min(gap * 0.7, 500 + gap * 0.5)));
+    }
     const end = Math.min(w.endMs > w.startMs ? w.endMs : (next ?? lineEnd), w.startMs + longest);
     if (next !== undefined || end - w.startMs >= 150) return { ...w, endMs: Math.max(end, w.startMs + SHORTEST_WORD_MS) };
     const natural = w.startMs + clamp(250, letters(w.text) * 70, 850);
@@ -155,7 +164,9 @@ export function parseWordSync(yaml) {
       end ?? next,
       next,
     ).flatMap(splitCharacters);
-    return splitAdlibs({ timeMs: line.start_ms, endMs: timed.at(-1).endMs, text, words: timed });
+    // The line takes as long as its file says, whatever is guessed for its last word.
+    const until = Math.min(end ?? next, words.at(-1).start_ms + LONGEST_WORD_MS);
+    return splitAdlibs({ timeMs: line.start_ms, endMs: Math.max(timed.at(-1).endMs, until), text, words: timed });
   });
   return out.some((l) => l.words) ? out : null;
 }
