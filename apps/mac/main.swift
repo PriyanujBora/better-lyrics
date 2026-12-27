@@ -18,7 +18,7 @@ final class PackedFiles: NSObject, WKURLSchemeHandler {
               let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type, "Content-Length": "\(data.count)", "Cache-Control": "no-store"])
         else { return task.didFailWithError(URLError(.fileDoesNotExist)) }
         #if UPDATE_TEST
-        if name == "index.html" { print("page: \(file.path)") }
+        if name == "index.html" { print("page: \(file.path)"); fflush(stdout) } // The check stops the app, which loses what isn't written yet.
         #endif
         task.didReceive(response)
         task.didReceive(data)
@@ -168,6 +168,7 @@ final class Updater {
         tell(version)
         #if UPDATE_TEST
         print("update: \(version) is ready")
+        fflush(stdout)
         if ProcessInfo.processInfo.environment["LYRICS_UPDATE_NOW"] == "1" { now() }
         #endif
     }
