@@ -18,12 +18,15 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 | Ground | The song's cover in six flat inks with clean edges, whole and larger than the window, sliding sideways as the song goes on (`ground.js`). On the start page the mouth slides while the long o is held. No blur, no gradients, never stretched. | A blurred cover is what every player has. A stretched one was only stripes and looked broken. |
 | No cover | Our own: a singing mouth. The icon is the same mouth, whose lips are the letter o. | |
 | Colour | Only from the cover. White is sung, 46% white isn't yet. No accent colour. | Colour means "this song", brightness means "now". |
-| Glass | Only what can be pressed, in the shape of an o or a held o. Flat and clear in the middle, soft behind text, and it bends what's behind it at its rim (`glass.js`). It gives way when pressed and springs back. | Glass on everything means nothing. |
+| Glass | Only what can be pressed, in the shape of an o or a held o. Flat and clear in the middle, soft behind text, and it bends what's behind it at its rim (`glass.js`). Light catches the rim at the top left and comes out at the bottom right; between them there's none. A shadow close under it and a wide soft one give it weight. It gives way when pressed and springs back. It doesn't fade in or out: it gathers, bending more and more light, and then what's on it shows (`--glass`). | Glass on everything means nothing. A line of light all the way round looked like a white border. |
 | Player | A long o for the song, then back, Play and forward as round ones. On a phone back and forward are on top of Play, under the thumb. For a single YouTube song they go by a line. | |
 | Another song | A round button next to the title that's pulled open into the field for a link. | A field that's always there gets in the way of the lyrics. |
 | Signs | Search and its cross are one sign, and so are Play and pause (`.sign`). It's made of pieces that slide and slant into the other, solid all the way. It answers the press, not the player, which takes a moment. | One picture dissolving into another looks like a glitch. |
 | Name | What the song is called, once the lyrics confirm it. Until then what the upload is called. | Uploads name the singers first, so on a phone the song's name was cut off. |
 | Cover | Not on the website, where the video shows it. In the apps and the floating window, yes. | |
+| Title bar | In the apps, the cover's darkest colour, for as long as the song lasts (`dark` in `ground.js`). | The cover slides, so the colour along its top keeps changing, and a bar that followed it flickered. |
+| Floating window | Its controls are there while the pointer is. They gather one after another from the left, and go back the other way. | Squeezed from the sides, each was a thin white line for a moment and came out of nowhere. |
+| Update | Only in the apps: a pill at the right of the title once a newer version is ready. Pressed, the app restarts into it. | People don't come back to a website for a new app. |
 | Motion | Sideways: things open, close and get longer. Even pace, soft start and end. Lyrics move up as one sheet. | Time runs sideways here. |
 | Rest | A music break is two notes on a beam that closes until the singing starts. It always begins at the left. | It says how long, without words. Nobody's singing, so it's on nobody's side, and from the right it ran off the page. |
 | Duet | Whoever starts is on the left, the other one on the right. | |
@@ -51,6 +54,7 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 - Phones show a strip below the page when their own bars move. It goes on with the ground's bottom ink.
 - **A keyboard can make the page shorter.** The browsers inside apps like Instagram do that, and the headline shrank until its o was a slit. `keepSize()` holds the page as it was. So heights on the website go by `--vh`, not `vh`, and what's only for short windows leaves out `.covered`.
 - **Never set `style.cssText` on glass.** Its filter is an inline style and would be wiped.
+- **Glass gathers through `--glass`.** Its bending is an SVG filter, which CSS can't change, so `glass.js` follows `--glass` every frame of a transition. Change it with a transition, or call `gather()` after changing it all at once.
 - Only Chromium can bend: check that the plain version looks right too.
 - Hindi and other scripts have marks above the line. Anything that clips or masks a line of text needs room for them, song titles too.
 - Safari can leave out the slider's `change` after a touch, so letting go counts too.
@@ -62,6 +66,6 @@ It comes from Massin, who printed Édith Piaf's "La Foule" with its letters stre
 
 ## Before it's done
 
-Look at it with: a bright, a dark and a grey cover, and none; a duet; lyrics without word times, without any times, and none at all; Hindi, Japanese and Arabic; 320 px, a phone, one with its keyboard up, a short window and the floating one; reduced motion; the typeface missing. Keep every frame under 20 ms at 2880 by 1620.
+Look at it with: a bright, a dark and a grey cover, and none; a duet; lyrics without word times, without any times, and none at all; Hindi, Japanese and Arabic; 320 px, a phone, one with its keyboard up, a short window and the floating one, its controls coming and going; an update ready in the apps; reduced motion; the typeface missing. Keep every frame under 20 ms at 2880 by 1620.
 
 `npm test` checks what a machine can see (`design.test.js`): one typeface, no stray colours, blur, shadows or borders, nothing that fades in while it moves. When someone corrects the design, add the rule and its reason here, and to that test if a machine can see it.

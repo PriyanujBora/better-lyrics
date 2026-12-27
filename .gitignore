@@ -3,3 +3,4 @@ dist/
 node_modules/
 apps/mac/build/
 .wrangler/
+apps/windows/build/

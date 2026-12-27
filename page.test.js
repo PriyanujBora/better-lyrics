@@ -20,7 +20,7 @@ function needed() {
 test('everything the page needs is packed everywhere', () => {
   const files = needed();
   assert.ok(files.length >= 10, `only found ${files}`);
-  for (const list of ['server.js', 'site.js', 'apps/windows/build.ps1', 'apps/mac/build.sh']) {
+  for (const list of ['server.js', 'site.js', 'apps/windows/build.ps1', 'apps/mac/build.sh', 'apps/mac/check-update.sh']) {
     for (const file of files) assert.ok(read(list).includes(file), `${list} leaves out ${file}`);
   }
   const types = new Set(files.map((file) => file.split('.').at(-1)));

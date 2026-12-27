@@ -40,7 +40,7 @@ function toInks(colours, shares) {
     const strong = Math.hypot(a, b) * 1.15;
     const calm = 1.15 / Math.hypot(1, strong / 0.085);
     const light = Math.min(0.42, Math.max(0.12, 0.3 + (L - middle) * 0.45));
-    return { rgb: toRgb(light, a * calm, b * calm), chroma: strong * calm / 1.15, hue: Math.atan2(b, a) * 180 / Math.PI, share: shares[i] };
+    return { rgb: toRgb(light, a * calm, b * calm), light, chroma: strong * calm / 1.15, hue: Math.atan2(b, a) * 180 / Math.PI, share: shares[i] };
   });
 }
 
@@ -269,12 +269,14 @@ async function hold(picture, box) {
     },
     // The ink that says most about the cover: colourful, and plenty of it.
     main: inks.reduce((a, b) => (b.chroma * b.share ** 0.5 > a.chroma * a.share ** 0.5 ? b : a)),
-    // The ones along the top and the bottom of what's shown when the song is at `at`.
-    ends(at) {
+    // The darkest one there's a fair amount of, for the bar above the page.
+    dark: inks.filter((ink) => ink.share >= 0.08).reduce((a, b) => (b.light < a.light ? b : a)),
+    // The one along the bottom of what's shown when the song is at `at`.
+    bottom(at) {
       const now = side();
       const x = Math.round(((now - box.wide) * at + box.wide / 2) / now * (WIDE - 1));
-      const top = (now - box.high) / 2 / now;
-      return [top, 1 - top].map((y) => inks[best[Math.min(HIGH - 1, Math.round(y * (HIGH - 1))) * WIDE + x]]);
+      const y = 1 - (now - box.high) / 2 / now;
+      return inks[best[Math.min(HIGH - 1, Math.round(y * (HIGH - 1))) * WIDE + x]];
     },
   };
 }
@@ -316,12 +318,12 @@ function mouth(box) {
 
 // ---------- on the page ----------
 
-/** `onEnds` hears which colours are along the top and the bottom edge whenever one changes, for what's above and below the page. */
-export function createGround(holder, calm, onEnds) {
+/** `onBottom` hears the colour along the bottom edge whenever it changes, for what a phone shows below the page. */
+export function createGround(holder, calm, onBottom) {
   let at = 0.5;
   let scene = null;
   let asked = 0;
-  let ends = [];
+  let bottom = null;
   const box = { wide: holder.clientWidth || innerWidth, high: holder.clientHeight || innerHeight };
   new ResizeObserver(([{ contentRect }]) => {
     if (!contentRect.width || !contentRect.height) return;
@@ -332,10 +334,10 @@ export function createGround(holder, calm, onEnds) {
   }).observe(holder);
 
   function lookUp() {
-    const inks = scene.ends?.(at);
-    if (!inks || inks.every((ink, i) => ink === ends[i])) return;
-    ends = inks;
-    onEnds(...inks.map((ink) => ink.rgb));
+    const ink = scene.bottom?.(at);
+    if (!ink || ink === bottom) return;
+    bottom = ink;
+    onBottom(ink.rgb);
   }
 
   /** Put a scene over the one before it. */
@@ -352,13 +354,13 @@ export function createGround(holder, calm, onEnds) {
   }
 
   return {
-    /** A cover, or null for our own. Gives back its main ink, or nothing if another cover was asked for since. */
+    /** A cover, or null for our own. Gives back its main and dark inks, or nothing if another cover was asked for since. */
     async cover(picture) {
       const mine = ++asked;
       const next = await hold(picture, box);
       if (mine !== asked) return null;
       show(next);
-      return next.main;
+      return { main: next.main, dark: next.dark };
     },
     /** The start page moves this one itself, with look(). */
     mouth() {

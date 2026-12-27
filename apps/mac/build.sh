@@ -7,6 +7,9 @@ build="$here/build"
 app="$build/image/Lyrics.app"
 adapter=ca788dc4375c50433e64c7891a8002eda2018a3d # mediaremote-adapter 0.9.1
 
+version="$(node "$root/apps/update.mjs" version)" # From package.json.
+native="$(node "$root/apps/update.mjs" native)"   # Which page this app can take (see apps/update.mjs).
+
 rm -rf "$build"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/page" "$app/Contents/Frameworks" "$root/dist/download"
 
@@ -25,6 +28,8 @@ done
 wait
 lipo -create "$build/arm64" "$build/x86_64" -output "$app/Contents/MacOS/Lyrics"
 cp "$here/Info.plist" "$app/Contents/"
+plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+plutil -replace LyricsNative -string "$native" "$app/Contents/Info.plist"
 cp "$here/app.icns" "$app/Contents/Resources/"
 for file in index.html engine.js lib.js letters.js youtube.js glass.js ground.js hold.js front.js held.woff2 icon.svg; do cp "$root/$file" "$app/Contents/Resources/page/"; done
 

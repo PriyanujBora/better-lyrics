@@ -22,6 +22,7 @@ All three show the same page. What differs is where the song and its position co
 | `youtube.js` | The website's player |
 | `apps/windows` | The Windows app |
 | `apps/mac` | The Mac app |
+| `apps/update.mjs` | How the apps keep up to date: what goes in the signed `update.json` (tests in `update.test.js`) |
 | `server.js`, `reader.ps1` | Run the page on a Windows PC without building the app |
 
 ## How the timing is chosen
@@ -39,13 +40,24 @@ If nobody timed a video, its lyrics come without times. Wrong ones are worse tha
 
 What it can't know: something in front of the song in an upload that nobody has timed or marked. And people are a little early or late themselves: about 0.15 seconds, usually.
 
+## Updates
+
+People who have the app don't come back to the website for a new one, so the apps ask it: when they start, and every six hours after. `npm run site` writes what they ask for, `update.json`: the newest version and how to get it, signed with a key that stays on the computer that makes the website. The apps believe only what that key signed, and only take a version newer than their own.
+
+- **Windows** fetches the new app next to itself and checks it. An Update button shows at the right of the title, and pressing it restarts into the new version. Otherwise the new version takes its place when the app closes. Where the app can't write, the button opens the website.
+- **Mac**: macOS doesn't let an app without a paid Apple developer account replace itself. So the Mac app takes the newer page instead, which is almost every update, and uses it from the next time the page loads, or right away with Update. When the Mac app itself changed, Update opens the new one, to drag into Applications.
+
+To put out a new version: raise `version` in `package.json`, build both apps, then `npm run site`. It refuses a version that's out already with something else in it. The key is in `~/.better-lyrics/update-key.pem` (`node apps/update.mjs key` makes it). Keep a copy somewhere safe: without it, the apps people already have can't be updated.
+
+`node apps/windows/check-update.mjs` checks the Windows app's updates on this PC, with test builds and a test key. `apps/mac/check-update.sh` does the same on a Mac, and GitHub runs it with every Mac build.
+
 ## Commands
 
 - `npm start`: run it at http://localhost:4455 (Windows)
 - `npm test`: run the tests
 - `npm run windows`: build `dist/download/Lyrics.exe` (needs the Windows SDK)
 - `npm run mac`: build `dist/download/Lyrics.dmg` (needs a Mac; GitHub Actions does this too)
-- `npm run site`: put the website in `dist`, next to the downloads
+- `npm run site`: put the website in `dist`, next to the downloads, with `update.json` for the apps
 
 ## Thanks
 

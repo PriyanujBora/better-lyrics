@@ -40,12 +40,15 @@ function drawLens() {
   return [address(whole, 0, R), address(draw(2, HIGH, (x, y) => point(0, y / R - 1))), address(whole, R, R), address(whole)];
 }
 
-const LAMP = [-0.5, -0.87]; // Up, and a little to the left.
+const LAMP = [-0.71, -0.71]; // Up and to the left.
 const FADE = 0.7; // Along a held o, light gets this much weaker on its way from the end it falls on.
 
 /**
- * The light on an o: a thin bright line where its rim faces the lamp, and a wider glow where the light comes out again
- * on the other side. `middle` is how much of the picture there is to pull wide.
+ * The light on an o, the way it falls on a drop of glass: a thin bright line where its rim faces the lamp, and a weaker
+ * one where that light comes out again on the other side. In between, the rim has none: a line all the way round looked
+ * like a white border. Under each line a soft glow, a faint one all round where the rim curves away, and a little shade
+ * inside the side away from the lamp, which makes the glass look thick. `middle` is how much of the picture there is to
+ * pull wide.
  */
 function drawLight(middle = R) {
   const near = (d, wide) => Math.exp(-d / wide);
@@ -58,11 +61,12 @@ function drawLight(middle = R) {
     const deep = Math.max(0, 1 - r);
     const facing = (x * LAMP[0] + y * LAMP[1]) / r;
     const along = middle > 2 ? Math.min(1, Math.max(0, (px - R) / middle)) * FADE : 0;
-    const lit = Math.max(0, facing) ** 2.6 * (1 - along);
-    const out = Math.max(0, -facing) ** 3 * (middle > 2 ? 1 - FADE + along : 1);
-    const off = Math.max(0, Math.abs(deep - 0.023) - 0.01) / 0.025;
-    const rim = Math.exp(-2.2 * off * off) * (0.13 + 0.95 * lit + 0.6 * out);
-    return colour(255, 255, 255, 255 * inside * Math.min(1, rim + near(deep, 0.13) * 0.22 * lit + near(deep, 0.3) * 0.16 * out));
+    const lit = Math.max(0, facing) ** 5 * (1 - along);
+    const out = Math.max(0, -facing) ** 6 * (middle > 2 ? 1 - FADE + along : 1);
+    const line = Math.exp(-(((deep - 0.024) / 0.022) ** 2));
+    const white = Math.min(1, line * (lit + 0.55 * out) + near(deep, 0.12) * 0.3 * lit + near(deep, 0.25) * 0.14 * out + near(deep, 0.08) * 0.04);
+    const all = white + near(deep, 0.1) * 0.1 * Math.max(0, -facing) * (1 - white); // Light over shade.
+    return all && colour(255 * white / all, 255 * white / all, Math.round(255 * white / all), 255 * inside * all);
   });
 }
 
@@ -81,11 +85,17 @@ const node = (tag, set, children = []) => {
   made.append(...children);
   return made;
 };
-/** Colours with only some of red, green and blue left. */
-const only = (keep) => `${keep.map((on, i) => `${[0, 1, 2].map((j) => (i === j ? on * GAIN : 0)).join(' ')} 0 0`).join(' ')} 0 0 0 1 0`;
+/** Colours with only some of red, green and blue left, and brighter by `gain`. */
+const only = (keep, gain = GAIN) => `${keep.map((on, i) => `${[0, 1, 2].map((j) => (i === j ? on * gain : 0)).join(' ')} 0 0`).join(' ')} 0 0 0 1 0`;
 
 let lens, lights;
 let count = 0;
+const panes = new Set(); // What each pane does to catch up with its --glass.
+
+/** Panes whose --glass changed all at once, without a transition, bend as much as it says. */
+export function gather() {
+  for (const follow of panes) follow();
+}
 
 /**
  * Make `el` a pane of glass, now and whenever its size changes. Its style sheet says how high its o is, in --o.
@@ -102,17 +112,56 @@ export function liquid(el, { frost = 2, round = false, slot = null, lens: bent =
   const three = [...pieces.slice(0, 3), node('feMerge', { result: 'lens' }, [1, 0, 2].map((i) => node('feMergeNode', { in: `piece${i}` })))];
   const shift = (more) => ({ in: 'SourceGraphic', in2: 'lens', xChannelSelector: 'R', yChannelSelector: 'G', 'data-more': more });
   const bends = (small.matches ? [0] : [-SPLIT, 0, SPLIT]).map((more) => node('feDisplacementMap', shift(1 + more)));
+  const tints = [];
+  const tint = (keep, set) => {
+    const matrix = node('feColorMatrix', { values: only(keep), ...set });
+    tints.push([matrix, keep]);
+    return matrix;
+  };
+  const rough = node('feGaussianBlur', { stdDeviation: frost }); // Last, so it also smooths what bending leaves ragged.
   const filter = node('filter', { id, x: 0, y: 0, filterUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' }, [
     ...three,
-    ...(bends.length === 1 ? [bends[0], node('feColorMatrix', { values: only([1, 1, 1]) })] : [
-      ...bends.flatMap((pass, i) => [pass, node('feColorMatrix', { values: only([0, 1, 2].map((j) => +(i === j))), result: `colour${i}` })]),
+    ...(bends.length === 1 ? [bends[0], tint([1, 1, 1])] : [
+      ...bends.flatMap((pass, i) => [pass, tint([0, 1, 2].map((j) => +(i === j)), { result: `colour${i}` })]),
       node('feBlend', { in: 'colour0', in2: 'colour1', mode: 'screen', result: 'both' }),
       node('feBlend', { in: 'both', in2: 'colour2', mode: 'screen' }),
     ]),
-    node('feGaussianBlur', { stdDeviation: frost }), // Last, so it also smooths what bending leaves ragged.
+    rough,
   ]);
   el.append(node('svg', { 'aria-hidden': true, style: 'position:absolute;width:0;height:0' }, [filter])); // Any larger and it would catch clicks.
   el.style.backdropFilter = `url(#${id})`;
+
+  // A pane that gathers or lets go (--glass) bends, frosts and brightens what's behind it by that much. Every frame of
+  // its transition, in its own window: the floating one keeps going while the page that opened it is hidden.
+  let high = 0;
+  let much = 1;
+  const bend = () => {
+    for (const pass of bends) pass.setAttribute('scale', EDGE * high * pass.dataset.more * much);
+    rough.setAttribute('stdDeviation', frost * much);
+    for (const [matrix, keep] of tints) matrix.setAttribute('values', only(keep, 1 + (GAIN - 1) * much));
+  };
+  const follow = () => {
+    const now = parseFloat(el.ownerDocument.defaultView.getComputedStyle(el).getPropertyValue('--glass'));
+    const next = Number.isFinite(now) ? now : 1;
+    if (next === much) return;
+    much = next;
+    bend();
+  };
+  panes.add(follow);
+  let moving = 0;
+  const frame = () => {
+    follow();
+    if (moving) el.ownerDocument.defaultView.requestAnimationFrame(frame);
+  };
+  const mine = (e) => e.target === el && e.propertyName === '--glass';
+  el.addEventListener('transitionrun', (e) => { if (mine(e) && !moving++) frame(); });
+  for (const name of ['transitionend', 'transitioncancel']) {
+    el.addEventListener(name, (e) => {
+      if (!mine(e)) return;
+      moving = Math.max(0, moving - 1);
+      follow();
+    });
+  }
 
   const put = (what, set) => { for (const [name, value] of Object.entries(set)) what.setAttribute(name, value); };
   new ResizeObserver(([{ borderBoxSize: [{ inlineSize: width, blockSize: height }] }]) => {
@@ -130,6 +179,8 @@ export function liquid(el, { frost = 2, round = false, slot = null, lens: bent =
     put(filter, { width, height });
     // The middle goes a little under both ends, so there's no seam.
     [[0, end], [end - 1, Math.max(0, width - height) + 2], [width - end, end], [0, width]].forEach(([x, wide], i) => put(pieces[i], { x, width: wide, height }));
-    for (const pass of bends) pass.setAttribute('scale', EDGE * height * pass.dataset.more);
+    high = height;
+    follow();
+    bend();
   }).observe(el, { box: 'border-box' });
 }

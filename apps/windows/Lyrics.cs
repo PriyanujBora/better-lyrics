@@ -2,12 +2,16 @@
 // Built with the compiler that comes with Windows (C# 5), see build.ps1.
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -19,34 +23,54 @@ using Windows.Media.Control;
 [assembly: AssemblyTitle("Lyrics")]
 [assembly: AssemblyProduct("Lyrics")]
 [assembly: AssemblyDescription("Synced lyrics for the music you're playing")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+// The version comes from package.json, in Build.cs, which build.ps1 writes.
 
 static class Program
 {
+#if TEST
+    public const string Name = "Lyrics.Test"; // Next to the real app, without touching it.
+#else
+    public const string Name = "Lyrics";
+#endif
+
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         // The WebView2 libraries are packed inside this file.
-        AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
+        AppDomain.CurrentDomain.AssemblyResolve += (sender, found) =>
         {
-            var data = Packed.Read(new AssemblyName(args.Name).Name + ".dll");
+            var data = Packed.Read(new AssemblyName(found.Name).Name + ".dll");
             return data == null ? null : Assembly.Load(data);
         };
+        // Started by the version before, which has just put this one in its place: let it finish closing first.
+        var after = Given(args, "--after");
+        if (after != null)
+        {
+            try { Process.GetProcessById(int.Parse(after)).WaitForExit(15000); }
+            catch (Exception) { } // It's gone already.
+        }
         bool first;
-        using (var mutex = new Mutex(true, "Lyrics.App", out first))
-        using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Lyrics.App.Show"))
+        using (var mutex = new Mutex(true, Name + ".App", out first))
+        using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, Name + ".App.Show"))
         {
             if (!first) { show.Set(); return; } // Already open: bring that one forward.
-            Start(show);
+            Updater.Tidy();
+            Start(show, Given(args, "--at"));
         }
     }
 
+    /// <summary>What comes after `name` among the arguments.</summary>
+    static string Given(string[] args, string name)
+    {
+        var i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)] // Only touch WebView2 once it can be found.
-    static void Start(EventWaitHandle show)
+    static void Start(EventWaitHandle show, string at)
     {
         Application.EnableVisualStyles();
-        var window = new LyricsWindow();
+        var window = new LyricsWindow(at);
         ThreadPool.RegisterWaitForSingleObject(show, (state, timedOut) => window.Run(window.ComeForward), null, -1, false);
         Application.Run(window);
     }
@@ -74,10 +98,12 @@ class LyricsWindow : Form
 
     readonly WebView2 view = new WebView2();
     readonly MediaReader reader;
+    readonly Updater updater;
     readonly JavaScriptSerializer json = new JavaScriptSerializer();
     Rectangle normal;
 
-    public LyricsWindow()
+    /// <summary>`at` is where the version before had its window: x,y,width,height, and ",max" if it filled the screen.</summary>
+    public LyricsWindow(string at)
     {
         Text = "Lyrics";
         BackColor = Dark;
@@ -86,11 +112,26 @@ class LyricsWindow : Form
         var scale = GetDpiForSystem() / 96f;
         ClientSize = new Size((int)(900 * scale), (int)(680 * scale));
         MinimumSize = new Size((int)(260 * scale), (int)(200 * scale));
+        var place = (at ?? "").Split(',');
+        int x, y, width, height;
+        if (place.Length >= 4 && int.TryParse(place[0], out x) && int.TryParse(place[1], out y) && int.TryParse(place[2], out width) && int.TryParse(place[3], out height)
+            && Screen.AllScreens.Any(screen => screen.WorkingArea.IntersectsWith(new Rectangle(x, y, width, height))))
+        {
+            StartPosition = FormStartPosition.Manual;
+            Bounds = new Rectangle(x, y, width, height);
+            if (place.Contains("max")) WindowState = FormWindowState.Maximized;
+        }
         view.DefaultBackgroundColor = Dark;
         view.Dock = DockStyle.Fill;
         Controls.Add(view);
-        reader = new MediaReader(line => Run(() => { if (view.CoreWebView2 != null) view.CoreWebView2.PostWebMessageAsJson(line); }));
+        Action<string> send = line => Run(() => { if (view.CoreWebView2 != null) view.CoreWebView2.PostWebMessageAsJson(line); });
+        reader = new MediaReader(send);
+        updater = new Updater(send);
         Load += async (sender, args) => await Open();
+        FormClosed += (sender, args) => updater.Closed();
+#if TEST
+        updater.Ready = () => Run(() => updater.Now(this));
+#endif
     }
 
     [DllImport("dwmapi.dll")]
@@ -142,7 +183,7 @@ class LyricsWindow : Form
 
     async Task Open()
     {
-        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lyrics");
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Program.Name);
         try
         {
             var version = typeof(CoreWebView2Environment).Assembly.GetName().Version.ToString();
@@ -186,6 +227,7 @@ class LyricsWindow : Form
         };
         core.Navigate(Home);
         reader.Start();
+        updater.Start();
     }
 
     void Answer(object sender, CoreWebView2WebResourceRequestedEventArgs args)
@@ -204,7 +246,8 @@ class LyricsWindow : Form
         if (!args.Source.StartsWith(Home)) return;
         var order = json.Deserialize<Dictionary<string, object>>(args.WebMessageAsJson);
         var command = order["command"] as string;
-        if (command == "ready") reader.Repeat();
+        if (command == "ready") { reader.Repeat(); updater.Repeat(); }
+        else if (command == "update") updater.Now(this);
         else if (command == "float") Float((bool)order["on"]);
         else if (command == "colour")
         {
@@ -230,6 +273,168 @@ class LyricsWindow : Form
         else if (!normal.IsEmpty) Bounds = normal;
         MaximizeBox = !on;
         TopMost = on;
+    }
+}
+
+/// <summary>
+/// Keeps the app up to date. Now and then it asks the website which version is newest, and believes only what our key
+/// signed (apps/update.mjs). A newer one is fetched next to this file and checked. The page then offers to restart into
+/// it, and if nobody does, it takes this one's place when the app closes. Where the app can't write, the button opens
+/// the website instead.
+/// </summary>
+class Updater
+{
+#if TEST
+    static readonly string Address = Environment.GetEnvironmentVariable("LYRICS_UPDATE_URL");
+    static readonly string Key = Environment.GetEnvironmentVariable("LYRICS_UPDATE_PUBLIC");
+    static readonly TimeSpan First = TimeSpan.FromSeconds(2);
+    public Action Ready;
+#else
+    const string Address = "https://better-lyrics-1x4.pages.dev/update.json";
+    const string Key = "6WwSo4Us++SmShqNkLodoOfQwz0LCsVJqoyyCMh2W5zrJXE6LfKnwmxIgz5dcgCnLVwQIIsOwaVNNzWJW2OuBQ=="; // The public half: node apps/update.mjs key
+    static readonly TimeSpan First = TimeSpan.FromSeconds(15); // Not while it's starting.
+#endif
+    const string Site = "https://better-lyrics-1x4.pages.dev/";
+    static readonly string Me = Application.ExecutablePath;
+    static readonly string Next = Me + ".new", Part = Me + ".part", Old = Me + ".old";
+
+    readonly Action<string> send;
+    readonly JavaScriptSerializer json = new JavaScriptSerializer();
+    string offered; // The newest version, if it's newer than this one...
+    bool waiting; // ...and it's next to this file, checked...
+    bool elsewhere; // ...or this folder can't be written to.
+    bool swapped;
+
+    public Updater(Action<string> send) { this.send = send; }
+
+    /// <summary>What's left over from the version before.</summary>
+    public static void Tidy()
+    {
+        foreach (var file in new[] { Old, Part })
+        {
+            try { File.Delete(file); }
+            catch (Exception) { } // Still closing: next time.
+        }
+    }
+
+    public void Start()
+    {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        Task.Run(async () =>
+        {
+            await Task.Delay(First);
+            while (true)
+            {
+                try { await Check(); }
+                catch (Exception) { } // Offline, or the website didn't answer: next time.
+                await Task.Delay(TimeSpan.FromHours(6));
+            }
+        });
+    }
+
+    /// <summary>The page was (re)loaded and knows nothing yet.</summary>
+    public void Repeat() { if (offered != null) Tell(); }
+
+    void Tell() { send(json.Serialize(new { update = new { version = offered, ready = waiting, site = elsewhere } })); }
+
+    async Task Check()
+    {
+        if (waiting) return;
+        string text;
+        using (var web = new WebClient())
+        {
+            web.Headers[HttpRequestHeader.CacheControl] = "no-cache";
+            text = await web.DownloadStringTaskAsync(new Uri(Address));
+        }
+        var outer = json.Deserialize<Dictionary<string, object>>(text);
+        var signed = (string)outer["signed"];
+        if (!Signed(Encoding.UTF8.GetBytes(signed), Convert.FromBase64String((string)outer["signature"]))) return;
+        var newest = json.Deserialize<Dictionary<string, object>>(signed);
+        var version = (string)newest["version"];
+        if (!Newer(version, Build.Version)) return;
+        var mine = (Dictionary<string, object>)newest["windows"];
+        var sha = (string)mine["sha256"];
+        offered = version;
+        if (!File.Exists(Next) || Hash(File.ReadAllBytes(Next)) != sha)
+        {
+            try { File.WriteAllBytes(Part, new byte[0]); }
+            catch (Exception) { elsewhere = true; Tell(); return; } // Program Files, or a folder someone protected.
+            byte[] data;
+            using (var web = new WebClient()) data = await web.DownloadDataTaskAsync(new Uri(new Uri(Address), (string)mine["file"]));
+            if (data.Length != Convert.ToInt64(mine["size"]) || Hash(data) != sha) { Tidy(); return; }
+            File.WriteAllBytes(Part, data);
+            File.Delete(Next);
+            File.Move(Part, Next);
+        }
+        waiting = true;
+        Tell();
+#if TEST
+        if (Environment.GetEnvironmentVariable("LYRICS_UPDATE_NOW") == "1" && Ready != null) Ready();
+#endif
+    }
+
+    /// <summary>Someone pressed Update.</summary>
+    public void Now(Form window)
+    {
+        if (waiting && Swap())
+        {
+            var at = window.WindowState == FormWindowState.Normal ? window.Bounds : window.RestoreBounds;
+            var state = window.WindowState == FormWindowState.Maximized ? ",max" : "";
+            Process.Start(Me, string.Format("--after {0} --at {1},{2},{3},{4}{5}", Process.GetCurrentProcess().Id, at.X, at.Y, at.Width, at.Height, state));
+            window.Close();
+        }
+        else if (offered != null) Process.Start(Site);
+    }
+
+    /// <summary>The app closed: the newer version takes its place for next time.</summary>
+    public void Closed() { if (waiting) Swap(); }
+
+    /// <summary>Windows lets a program's file be renamed while it runs, though not replaced.</summary>
+    bool Swap()
+    {
+        if (swapped) return true;
+        try
+        {
+            File.Delete(Old);
+            File.Move(Me, Old);
+            try { File.Move(Next, Me); }
+            catch (Exception) { File.Move(Old, Me); throw; }
+            return swapped = true;
+        }
+        catch (Exception) { return false; }
+    }
+
+    static string Hash(byte[] data)
+    {
+        using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+    }
+
+    static bool Newer(string version, string than)
+    {
+        var a = version.Split('.').Select(int.Parse).ToArray();
+        var b = than.Split('.').Select(int.Parse).ToArray();
+        for (var i = 0; i < Math.Max(a.Length, b.Length); i++)
+        {
+            int x = i < a.Length ? a[i] : 0, y = i < b.Length ? b[i] : 0;
+            if (x != y) return x > y;
+        }
+        return false;
+    }
+
+    /// <summary>Whether our key signed this: ECDSA on P-256 with SHA-256, the signature as r and s.</summary>
+    static bool Signed(byte[] data, byte[] signature)
+    {
+        var point = Convert.FromBase64String(Key);
+        var blob = new byte[8 + point.Length];
+        BitConverter.GetBytes(0x31534345).CopyTo(blob, 0); // "ECS1": the public half of a P-256 key...
+        BitConverter.GetBytes(32).CopyTo(blob, 4); // ...whose numbers are 32 bytes long.
+        point.CopyTo(blob, 8);
+        using (var key = CngKey.Import(blob, CngKeyBlobFormat.EccPublicBlob))
+        using (var check = new ECDsaCng(key))
+        {
+            check.HashAlgorithm = CngAlgorithm.Sha256;
+            return check.VerifyData(data, signature);
+        }
     }
 }
 

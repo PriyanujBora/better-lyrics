@@ -28,7 +28,11 @@
   /* These belong to one element. If its children had to hear about them too, every frame would cost more. */
   @property --x { syntax: '*'; inherits: false; }
   @property --edge { syntax: '*'; inherits: false; }
-  :root { color-scheme: dark; -webkit-tap-highlight-color: transparent; --side: clamp(20px, 6.2vw, 104px); --near: var(--side); --pull: cubic-bezier(.2, .85, .25, 1); --turn: cubic-bezier(.3, .2, .1, 1);
+  @property --fade { syntax: '*'; inherits: false; }
+  @property --under { syntax: '<number>'; inherits: false; initial-value: 0; }
+  /* How much a pane is there: 0 is clear air, 1 is glass. glass.js bends light by as much. */
+  @property --glass { syntax: '<number>'; inherits: true; initial-value: 1; }
+  :root { color-scheme: dark; -webkit-tap-highlight-color: transparent; --side: clamp(20px, 6.2vw, 104px); --near: var(--side); --pull: cubic-bezier(.2, .85, .25, 1); --turn: cubic-bezier(.3, .2, .1, 1); --soft: cubic-bezier(.4, 0, .2, 1);
     /* A hundredth of the page's height, whatever a keyboard takes: see keepSize(). */
     --vh: 1vh;
     /* Something that was held, let go: it springs back. */
@@ -54,8 +58,14 @@
 
   /* ---- glass: only what can be pressed. glass.js bends what's behind it where the browser can, and draws its light ----
      Every pane is an o, --o high, or an o that's held. Its light is drawn once and pulled as long as the pane is, by its middle. */
-  .glass { position: relative; height: var(--o); border-radius: 99px; background: rgb(255 255 255 / .07); -webkit-backdrop-filter: blur(9px) saturate(1.3) brightness(1.15); backdrop-filter: blur(9px) saturate(1.3) brightness(1.15); box-shadow: 0 6px 22px rgb(0 0 0 / .15); }
-  .glass::before { content: ''; position: absolute; inset: 0; pointer-events: none; border: 0 solid; border-image: var(--round, var(--light)) 64 fill / calc(var(--o) / 2) stretch; }
+  .glass {
+    position: relative; height: var(--o); border-radius: 99px; background: rgb(255 255 255 / calc(.07 * var(--glass, 1)));
+    -webkit-backdrop-filter: blur(calc(9px * var(--glass, 1))) saturate(calc(1 + .3 * var(--glass, 1))) brightness(calc(1 + .15 * var(--glass, 1)));
+    backdrop-filter: blur(calc(9px * var(--glass, 1))) saturate(calc(1 + .3 * var(--glass, 1))) brightness(calc(1 + .15 * var(--glass, 1)));
+    /* It has weight: a shadow close under it and a wide soft one. */
+    box-shadow: 0 2px 5px rgb(0 0 0 / calc(.12 * var(--glass, 1))), 0 10px 30px rgb(0 0 0 / calc(.24 * var(--glass, 1)));
+  }
+  .glass::before { content: ''; position: absolute; inset: 0; pointer-events: none; border: 0 solid; border-image: var(--round, var(--light)) 64 fill / calc(var(--o) / 2) stretch; opacity: var(--glass, 1); }
 
   /* ---- song ---- */
   header { grid-area: 1 / 1; display: flex; align-items: center; gap: 16px; padding: 24px var(--side) 12px; min-width: 0; }
@@ -206,8 +216,9 @@
   .mini #cover { --size: 38px; }
   .mini h1 { font-size: 15px; }
   .mini #artist { font-size: 13px; }
-  .mini main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 74%, transparent); padding-top: 10px; }
-  .mini:hover main, .mini:has(footer :focus-visible) main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 46%, rgb(0 0 0 / .5) 70%, rgb(0 0 0 / .4)); }
+  /* The last lines fade away, and while the controls are there they're dimmed under them instead, at the same pace. */
+  .mini main { --fade: linear-gradient(transparent, #000 var(--top, 0px), #000 calc(74% - 28% * var(--under)), rgb(0 0 0 / .5) calc(87% - 17% * var(--under)), rgb(0 0 0 / calc(.4 * var(--under)))); padding-top: 10px; transition: --under .36s var(--soft) .3s; }
+  .mini:hover main, .mini:has(footer :focus-visible) main { --under: 1; transition: --under .3s var(--soft); }
   .mini main:not(.still) p, .mini main.note p { font-size: clamp(20px, 6.4cqi, 44px); }
   .mini main.still:not(.note) p { font-size: 15px; }
   .mini footer { position: absolute; inset: auto 0 0; padding: 0 8px 8px; }
@@ -218,12 +229,24 @@
   .mini #pop svg { width: 18px; height: 18px; }
   @container (max-width: 340px) { .mini #length { display: none; } }
   @container (max-width: 290px) { .mini #time { display: none; } }
-  /* Each opens sideways from its own middle: glass can't see through anything that's cut off as a whole. */
-  .mini #panel > * { clip-path: inset(0 50% round 99px); visibility: hidden; transition: clip-path .4s var(--pull), visibility 0s .4s, transform .8s var(--free), background-color .4s; }
-  .mini:hover #panel > *, .mini footer:has(:focus-visible) #panel > * { clip-path: inset(0 0 round 99px); visibility: visible; transition-delay: 0s; }
-  .mini #bar { display: block; height: 3px; transition: opacity .2s; }
-  .mini:hover #bar, .mini footer:has(:focus-visible) #bar { opacity: 0; }
+  /* The controls are there while the pointer is. Glass doesn't fade in: it gathers, bending more and more of what's behind
+     it, and then what's on it shows (--glass). One after another, the way time goes, and back the other way. Squeezed
+     from the sides instead, each was a thin white line for a moment. */
+  .mini #panel > * { --glass: 0; visibility: hidden; transition: --glass .36s var(--soft) var(--late), visibility 0s calc(.36s + var(--late)), transform .8s var(--free); }
+  .mini #panel > * > * { opacity: calc(var(--glass) * 2 - 1); }
+  .mini:hover #panel > *, .mini footer:has(:focus-visible) #panel > * { --glass: 1; visibility: visible; transition: --glass .3s var(--soft) var(--soon), visibility 0s, transform .8s var(--free); }
+  .mini #track { --soon: 0s; --late: .42s; }
+  .mini #previous { --soon: .04s; --late: .38s; }
+  .mini #toggle { --soon: .08s; --late: .34s; }
+  .mini #next { --soon: .12s; --late: .3s; }
+  .mini #bar { display: block; height: 3px; transition: opacity .3s .55s; }
+  .mini:hover #bar, .mini footer:has(:focus-visible) #bar { opacity: 0; transition: opacity .15s; }
   .mini:not(.native) #pop { display: none; }
+
+  /* ---- a newer version of the app, ready to restart into: only in the apps, and it gathers like the controls ---- */
+  #update { display: none; --glass: 0; color: rgb(255 255 255 / calc(var(--glass) * 2 - 1)); transition: --glass .5s var(--soft); }
+  #update.shown { --glass: 1; }
+  .native:not(.mini) #update.offered { display: inline-grid; flex: none; margin-left: auto; }
 
   /* ---- the website: the music plays in YouTube's player, next to the lyrics ---- */
   #web { display: none; }
@@ -410,6 +433,9 @@
   @media (prefers-reduced-motion: reduce) {
     main p, #toggle *, #find *, .pill, #apps, #open::before, #open::after, #rim::before, #rim::after, #pane, #link, #names, #panel > * { transition: none !important; }
     #panel > button:active { transform: none; }
+    /* Gathering isn't moving, but quicker, and all at once. */
+    .mini #panel > * { transition: --glass .2s linear, visibility 0s .2s !important; }
+    .mini:hover #panel > *, .mini footer:has(:focus-visible) #panel > * { transition: --glass .2s linear, visibility 0s !important; }
     .open .back, main.note :is(p, i), .web.sung #open { animation: none !important; }
     ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   }
@@ -450,6 +476,7 @@
     <h1 id="title">Loading…</h1>
     <p id="artist"></p>
   </div>
+  <button id="update" class="pill glass">Update</button>
 </header>
 <main id="lyrics" class="still"></main>
 <footer>
@@ -468,7 +495,7 @@
 </footer>
 <script type="module">
   import { createEngine } from './engine.js';
-  import { liquid } from './glass.js';
+  import { liquid, gather } from './glass.js';
   import { createGround } from './ground.js';
   import { breakRows, makeWord, measure, pull, sing } from './hold.js';
   import { parseLink } from './lib.js';
@@ -506,12 +533,8 @@
 
   const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   const clamp = (x) => Math.min(1, Math.max(0, x));
-  /** The bar at the top of the window goes on where the cover stops, and so does what a phone shows below the page. */
-  const ground = createGround($('bg'), calm, (top, bottom) => {
-    document.querySelector('meta[name=theme-color]').content = `rgb(${top})`;
-    document.documentElement.style.background = `rgb(${bottom})`;
-    if (app) tell({ command: 'colour', rgb: top });
-  });
+  /** What a phone shows below the page goes on where the cover stops. */
+  const ground = createGround($('bg'), calm, (bottom) => { document.documentElement.style.background = `rgb(${bottom})`; });
 
   // ---------- building the lyrics ----------
 
@@ -904,11 +927,14 @@
 
   let shownCover;
 
-  /** Hold the cover behind everything. Selected text gets its colour from it. */
+  /** Hold the cover behind everything. Selected text gets its colour from it, and the bar at the top of the window too. */
   async function paint(image) {
-    const main = await ground.cover(image);
-    if (!main) return;
-    const { hue, chroma } = main;
+    const inks = await ground.cover(image);
+    if (!inks) return;
+    const { main: { hue, chroma }, dark } = inks;
+    // One dark colour of the cover for as long as the song lasts. The cover slides, so the colour along its top keeps changing.
+    document.querySelector('meta[name=theme-color]').content = `rgb(${dark.rgb})`;
+    if (app) tell({ command: 'colour', rgb: dark.rgb });
     box.style.setProperty('--pick', `oklch(.88 ${chroma.toFixed(3)} ${hue.toFixed(1)})`);
     box.style.setProperty('--pick-text', `oklch(.22 ${(chroma / 2).toFixed(3)} ${hue.toFixed(1)})`);
   }
@@ -1181,6 +1207,7 @@
     }
     body[place](...parts);
     ground.moved();
+    gather();
   }
 
   /** The window changed, so sizes did too. */
@@ -1229,6 +1256,7 @@
   /** The apps are windows already, so they just shrink and stay on top. */
   function floatApp() {
     const on = document.body.classList.toggle('mini');
+    gather();
     $('pop').title = on ? 'Back to normal size' : 'Float on top';
     $('pop').setAttribute('aria-label', $('pop').title);
     tell({ command: 'float', on });
@@ -1264,6 +1292,24 @@
     const order = engine.order(command);
     if (order) tell({ ...order, ...more });
   }
+
+  // ---------- a newer version of the app ----------
+
+  /** The app has a newer version ready. Or one is out that it can't fetch where it is: then the button opens the website. */
+  function offer({ version }) {
+    const button = $('update');
+    button.title = `Version ${version}`;
+    if (button.classList.contains('offered')) return;
+    button.classList.add('offered');
+    getComputedStyle(button).getPropertyValue('--glass'); // From clear air...
+    button.classList.add('shown'); // ...it gathers.
+  }
+  $('update').onclick = () => {
+    tell({ command: 'update' }); // The app restarts, or loads the new page, or opens the website.
+    $('update').disabled = true;
+    setTimeout(() => { $('update').disabled = false; }, 4000);
+  };
+  const hear = (message) => (message.update ? offer(message.update) : engine.read(message));
 
   function startWeb() {
     const problem = (text) => {
@@ -1388,8 +1434,9 @@
   if (app) {
     document.body.classList.add('native');
     tell = (order) => app.postMessage(order);
-    window.hear = engine.read; // The Mac app calls this; Windows sends messages.
-    window.chrome?.webview?.addEventListener('message', (e) => engine.read(e.data));
+    window.hear = hear; // The Mac app calls this; Windows sends messages.
+    window.chrome?.webview?.addEventListener('message', (e) => hear(e.data));
+    liquid($('update'));
     tell({ command: 'ready' });
   } else if (onWeb) startWeb();
   else startLocal();

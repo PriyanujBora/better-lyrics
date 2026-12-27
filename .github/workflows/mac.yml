@@ -2,15 +2,16 @@ name: Mac app
 on:
   workflow_dispatch:
   push:
-    paths: ["apps/mac/**", ".github/workflows/mac.yml", index.html, engine.js, lib.js, letters.js, glass.js, ground.js, hold.js, held.woff2]
+    paths: ["apps/mac/**", "apps/update.mjs", package.json, ".github/workflows/mac.yml", index.html, engine.js, lib.js, letters.js, glass.js, ground.js, hold.js, held.woff2]
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: bash apps/mac/build.sh
       - run: bash apps/mac/check.sh
+      - run: bash apps/mac/check-update.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -19,4 +20,6 @@ jobs:
             dist/download/Lyrics.dmg
             apps/mac/build/check/*.png
             apps/mac/build/check/*.log
+            apps/mac/build/update/*.png
+            apps/mac/build/update/*.log
           retention-days: 5
