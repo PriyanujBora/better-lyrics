@@ -1,7 +1,7 @@
 // The apps' updates (apps/update.mjs): they believe only what our key signed, so the key and the signature have to be
 // written exactly the way both apps read them.
 import assert from 'node:assert/strict';
-import { createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
+import { createHash, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { madeOf, native, publicHalf, version } from './apps/update.mjs';
@@ -25,6 +25,11 @@ test('a signature made the way update.mjs makes it checks out against the key th
   assert.equal(signature.length, 64, 'r and s, 32 bytes each, as both apps read it');
   assert.ok(verify('sha256', text, { key: half, dsaEncoding: 'ieee-p1363' }, signature));
   assert.ok(!verify('sha256', Buffer.from(JSON.stringify({ version: '9.9.8' })), { key: half, dsaEncoding: 'ieee-p1363' }, signature));
+});
+
+test('which Mac app a page needs is the same whatever line endings the files were checked out with', () => {
+  const lf = (name) => readFileSync(new URL(name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.equal(native(), createHash('sha256').update(lf('apps/mac/main.swift')).update(lf('apps/mac/Info.plist')).digest('hex').slice(0, 16));
 });
 
 test('a version is numbers, and what it was made of is named', () => {

@@ -12,6 +12,8 @@ import { pathToFileURL } from 'node:url';
 
 const root = new URL('..', import.meta.url);
 const read = (name) => readFileSync(new URL(name, root));
+/** A text file as git keeps it. Windows checks files out with other line endings, and the Mac app is built from git's. */
+const text = (name) => read(name).toString('utf8').replace(/\r\n/g, '\n');
 export const version = JSON.parse(read('package.json')).version;
 export const keyFile = process.env.LYRICS_UPDATE_KEY_FILE ?? join(homedir(), '.better-lyrics', 'update-key.pem');
 export const address = 'https://better-lyrics-1x4.pages.dev/update.json';
@@ -26,14 +28,14 @@ export function publicHalf(key) {
  * The Mac app can't replace itself, so it takes the newer page instead, which is almost every update. A page works with
  * the app it was made with, though. This names that app, and when it changes, Mac users are given the new app to install.
  */
-export const native = () => createHash('sha256').update(read('apps/mac/main.swift')).update(read('apps/mac/Info.plist')).digest('hex').slice(0, 16);
+export const native = () => createHash('sha256').update(text('apps/mac/main.swift')).update(text('apps/mac/Info.plist')).digest('hex').slice(0, 16);
 
 const hash = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 /** Everything a version is made of, so a version that's out already can't be sent again with something else in it. */
 export const madeOf = (files) => createHash('sha256').update([
   ...files, 'apps/windows/Lyrics.cs', 'apps/windows/app.manifest', 'apps/windows/build.ps1', 'apps/mac/main.swift', 'apps/mac/Info.plist', 'apps/mac/build.sh',
-].map((name) => `${name}\n${hash(new URL(name, root))}`).join('\n')).digest('hex').slice(0, 16);
+].map((name) => `${name}\n${createHash('sha256').update(/\.woff2$/.test(name) ? read(name) : text(name)).digest('hex')}`).join('\n')).digest('hex').slice(0, 16);
 
 /** The signed text of dist/update.json, for the page's `files` and both downloads in `dir`. */
 export function manifest(files, dir = 'dist') {
